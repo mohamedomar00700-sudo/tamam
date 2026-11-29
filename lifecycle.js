@@ -12,7 +12,7 @@ const SOP_URL = 'https://mohamedomar00700-sudo.github.io/qa-scorecard-/lifecycle
 const LCS = { training: ['تدريب', 'Training'], shadowing: ['شادوينج', 'Shadowing'], nesting: ['نستنج', 'Nesting'], certified: ['سيرتفايد', 'Certified'], dropped: ['ساب التدريب', 'Left training'], left: ['خرج', 'Left'] };
 const LC_STG_AR = ['تجهيز الأكونت', 'السورسينج', 'الاختيار', 'الأونبوردينج', 'التدريب', 'النستنج', 'السيرتفيكيشن', 'البرودكشن', 'الأداء', 'التطوير', 'الخروج'];
 const stgName = (n) => L(LC_STG_AR[n], TM.LC_STAGES[n]);
-const PACK = [['A1', 'Hiring profile: minimum skills to hire'], ['A2', 'Selection toolkit'], ['A3', 'Curriculum and agenda'], ['A4', 'Scorecard and standards'], ['A5', 'Knowledge base'], ['A6', 'Systems and access list'], ['A7', 'Targets and KPIs'], ['A8', 'Certification criteria'], ['A9', 'Client obligations']];
+const PACK = [['A1', 'Hiring profile: minimum skills to hire'], ['A2', 'Selection toolkit'], ['A3', 'Curriculum and agenda'], ['A4', 'Scorecard and standards'], ['A5', 'Knowledge base'], ['A6', 'Systems and access list'], ['A7', 'Targets and KPIs'], ['A8', 'Nesting and certification criteria'], ['A9', 'Client obligations']];
 S.lc = { acc: ls.get('tm_lc_acc', ''), batch: '', scroll: 0 };
 
 const lcAccounts = () => (db.accounts ? db.accounts() : []).sort((a, b) => a.created - b.created);
@@ -128,7 +128,7 @@ function lcMailFor(kind, bt, agentName) {
         (restL.length ? '\n\nRest of the batch: please also create the same access for:\n' + list(restL) + '\nThey\'re still in shadowing and won\'t log in yet. I\'ll send their nesting dates once confirmed.' : '') +
         '\n\nEmployee IDs as per HR records.' + sign },
     nominate: { to: e.qa, cc: e.tl, subject: 'Certification nominations: ' + a.name + ', ' + bt.name,
-      body: 'Hi Quality team,\n\nThe agents below met the nesting exit targets and are nominated for certification on ' + dayEn(bt.dates.cert) + ':\n' + list(ag.filter((x) => x.status === 'nesting')) + '\n\nPlease run the certification as per the account\'s criteria (random eligible live calls plus one role play).' + sign },
+      body: 'Hi Quality team,\n\nThe agents below met the nesting exit criteria and are nominated for certification on ' + dayEn(bt.dates.cert) + ':\n' + list(ag.filter((x) => x.status === 'nesting')) + '\n\nPlease run the certification as per the account\'s criteria (random eligible live calls plus one role play).' + sign },
     cert: { to: e.rtm, cc: join(e.tl, e.am, e.qa), subject: 'Certified, switch to Production: ' + one.name + ' (' + a.name + ')',
       body: 'Hi,\n\n' + one.name + (one.hrId ? ' (ID ' + one.hrId + ')' : '') + ' from ' + bt.name + ' on the ' + a.name + ' account passed certification.\n\nPlease switch them from Nesting to Production in the reports from today, so their numbers count in the team\'s KPIs.' + sign },
     drop: { to: owner, cc: e.hr, subject: 'Close access today: ' + one.name + ' (left training)',
@@ -168,7 +168,7 @@ Object.assign(EXTRA_MODALS, {
       (bt ? '' : '<div class="fgrp"><label class="lb" for="lb-acc">' + L('الأكونت', 'Account') + '</label><select class="field" id="lb-acc">' + accs.map((a) => '<option value="' + a.id + '" ' + (a.id === S.lc.acc ? 'selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div>') +
       fieldRow('lb-name', L('اسم الباتش', 'Batch name'), bt ? bt.name : '', '', 'maxlength="80" placeholder="Batch 3"') +
       '<div class="frow">' + fieldRow('lb-train', L('أول يوم تدريب', 'Training starts'), d.train, 'date') + fieldRow('lb-shadow', L('الشادوينج', 'Shadowing'), d.shadow, 'date') + fieldRow('lb-nest', L('النستنج', 'Nesting'), d.nest, 'date') + fieldRow('lb-cert', L('السيرتفيكيشن', 'Certification'), d.cert, 'date') + '</div>' +
-      '<div style="margin:-6px 0 12px"><button class="btn sm ghost" type="button" data-a="lcSuggest">' + L('اقترح المواعيد من أول يوم تدريب', 'Suggest dates from the training start') + '</button></div>' +
+      '<div style="margin:-6px 0 12px"><button class="btn sm ghost" type="button" data-a="lcSuggest">' + L('اقترح المواعيد من أول يوم تدريب', 'Suggest dates from the training start') + '</button> <small class="lc-hint">' + L('اقتراح بس: مدة النستنج بيحددها كل أكونت، وتقدر تقصّرها.', 'Only a suggestion: each account sets its nesting length, and it can be shorter.') + '</small><button hidden>' + '</button></div>' +
       (bt ? '<p class="lc-hint">' + L('التاسكات المفتوحة هتتحرك مع المواعيد الجديدة، واللي خلص بيفضل زي ما هو.', 'Open tasks move with the new dates; finished ones keep their record.') + '</p>'
         : '<div class="fgrp"><label class="lb" for="lb-agents">' + L('الإيجنتس: كل واحد في سطر (الاسم، HR ID، الشيفت، المنتور)', 'Agents, one per line (name, HR ID, shift, mentor)') + '</label><textarea class="field" id="lb-agents" dir="ltr" placeholder="Agent Name, 2140, 1:00 to 7:00, Mentor Name"></textarea></div>' +
           '<div class="fgrp"><label style="display:flex;gap:9px;align-items:center"><input type="checkbox" id="lb-hire" style="width:18px;height:18px"> ' + L('ابدأ من الهايرينج (تاسكات السورسينج والاختيار)', 'Start from hiring (sourcing and selection tasks)') + '</label></div>') +
@@ -213,7 +213,7 @@ const mailto = (x) => 'mailto:' + encodeURIComponent(x.to || '').replace(/%2C/g,
 function suggestDates(train) {
   const c = core.cfg(), we = c.weekend || [5, 6];
   const mv = (d, n) => { let x = d, left = n; while (left > 0) { x = TM.addDays(x, 1); if (we.indexOf(TM.weekday(x)) < 0) left--; } return x; };
-  const shadow = mv(train, 7), nest = mv(shadow, 1), cert = mv(nest, 10);
+  const shadow = mv(train, 7), nest = mv(shadow, 1), cert = mv(nest, 5); // a suggestion only: each account sets its own nesting length (A8)
   return { shadow, nest, cert };
 }
 
