@@ -1,7 +1,7 @@
 // Tamam, part 3: the frame, the task sheet, the forms, and every button.
-const NAVS = [['today', L('يومي', 'My day'), 'today'], ['tasks', L('التاسكات', 'Tasks'), 'tasks'], ['told', L('بلّغت', 'I told'), 'told'], ['routine', L('الروتين', 'Routine'), 'routine'], ['league', L('الدوري', 'League'), 'trophy'], ['overview', L('اللوحة', 'Overview'), 'board'], ['setup', L('الإعدادات', 'Setup'), 'setup']];
-const PAGES = { today: pageToday, tasks: pageTasks, told: pageNotices, routine: pageRoutines, league: pageLeague, overview: pageBoard, setup: pageSetup };
-const navLabel = (k) => ({ today: L('يومي', 'My day'), tasks: L('التاسكات', 'Tasks'), told: L('بلّغت', 'I told'), routine: L('الروتين', 'Routine'), league: L('الدوري', 'League'), overview: L('اللوحة', 'Overview'), setup: L('الإعدادات', 'Setup') }[k]);
+const NAVS = [['today', L('يومي', 'My day'), 'today'], ['tasks', L('التاسكات', 'Tasks'), 'tasks'], ['told', L('بلّغت', 'I told'), 'told'], ['routine', L('الروتين', 'Routine'), 'routine'], ['league', L('الدوري', 'League'), 'trophy'], ['cycle', L('اللايف سايكل', 'Lifecycle'), 'cycle'], ['overview', L('اللوحة', 'Overview'), 'board'], ['setup', L('الإعدادات', 'Setup'), 'setup']];
+const PAGES = { today: pageToday, tasks: pageTasks, told: pageNotices, routine: pageRoutines, league: pageLeague, cycle: pageCycle, overview: pageBoard, setup: pageSetup };
+const navLabel = (k) => ({ today: L('يومي', 'My day'), tasks: L('التاسكات', 'Tasks'), told: L('بلّغت', 'I told'), routine: L('الروتين', 'Routine'), league: L('الدوري', 'League'), cycle: L('اللايف سايكل', 'Lifecycle'), overview: L('اللوحة', 'Overview'), setup: L('الإعدادات', 'Setup') }[k]);
 
 // Replace a region's HTML but keep what the person was typing or had picked.
 function swap(root, html, fresh) {
@@ -117,7 +117,7 @@ function renderDrawer(opt) {
   const kv = (k, v) => '<div><small>' + k + '</small><b>' + v + '</b></div>';
   const html = '<div class="sheet" role="dialog" aria-label="' + esc(t.title) + '"><div class="sheet-top"><button class="btn icon-btn" data-a="closeDrawer" aria-label="' + L('اقفل', 'Close') + '">' + ic('x') + '</button><span class="tid">' + t.id + '</span><div class="tc-top grow">' + taskPills(t) + '</div></div>' +
     '<h2>' + esc(t.title) + '</h2>' + (t.details ? '<p style="margin:0 0 6px;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere">' + esc(t.details) + '</p>' : '') +
-    '<div class="actbar">' + acts + '</div>' +
+    '<div class="actbar">' + acts + '</div>' + lcDrawerBlock(t) +
     '<div class="kv sec">' + kv(L('المسؤول', 'Owner'), esc(pname(t.to))) + kv(L('اللي طلبها', 'Asked by'), esc(pname(t.by))) + kv(L('الميعاد', 'Due'), t.due ? esc(fmtDue(t.due)) : '—') + kv(L('الوقت المتوقع', 'Expected time'), t.est ? fmtDur(t.est * MIN) : '—') + kv(L('النوع', 'Type'), esc(t.cat || '—')) + kv(L('اتعملت', 'Created'), esc(fmtStamp(t.created))) + '</div>' +
     '<div class="card sec"><div class="sec-h"><h2>' + L('الوقت راح فين', 'Where the time went') + '</h2><span class="end mono">' + fmtDur(b.total) + '</span></div><div class="where">' + seg('ack', b.toAck) + seg('work', b.work) + seg('wait', b.wait) + seg('idle', b.idle) + '</div>' +
     '<div class="legend"><span><i class="w-ack"></i>' + L('قبل تأكيد الاستلام ', 'Before confirming ') + '<b>' + fmtDur(b.toAck) + '</b></span><span><i class="w-work"></i>' + L('شغل فعلي ', 'Actual work ') + '<b>' + (t.runSince ? live(t) : fmtDur(b.work)) + '</b>' + (t.est ? ' / ' + fmtDur(t.est * MIN) : '') + '</span><span><i class="w-wait"></i>' + L('مستني حد ', 'Waiting on someone ') + '<b>' + fmtDur(b.wait) + '</b></span><span><i class="w-idle"></i>' + L('واقفة ', 'Idle ') + '<b>' + fmtDur(b.idle) + '</b></span></div>' +
@@ -229,11 +229,11 @@ const DO = {
   theme() { const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; ls.set('tm_theme', r.dataset.theme); },
   notif() { try { Notification.requestPermission().then(() => render()); } catch (e) {} },
   signout() { signOut(); },
-  resetDemo() { ls.del('tm_demo_v2'); loadDemo(); S.history = null; S.historyKey = ''; toast(L('رجعت البيانات التجريبية', 'Demo data was reset')); render({ fresh: true }); },
+  resetDemo() { ls.del('tm_demo_v2'); loadDemo(); lcSeedDemo(); S.history = null; S.historyKey = ''; toast(L('رجعت البيانات التجريبية', 'Demo data was reset')); render({ fresh: true }); },
   loginBack() { S.login = { step: 1, email: S.login ? S.login.email : '' }; render(); },
   excel,
 };
-Object.assign(DO, EXTRA_DO);
+Object.assign(DO, EXTRA_DO, LC_DO);
 const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
 const FORMS = {
   async task(f) {
@@ -294,6 +294,8 @@ const FORMS = {
   },
 };
 
+Object.assign(FORMS, LC_FORMS);
+
 async function excel() {
   if (window.TM_ARTIFACT) return toast(L('التحميل شغال في النسخة الحقيقية', 'Downloads work on the real tool'));
   if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }).catch(() => {});
@@ -319,6 +321,7 @@ document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.check === 'sub') return act('taskAct', { id: el.dataset.id, act: 'sub', sid: el.dataset.sid, done: el.checked });
   if (el.dataset.change === 'person') { S.f.person = el.value; render(); }
+  if (el.dataset.change && LC_CHANGE[el.dataset.change]) LC_CHANGE[el.dataset.change](el);
   if (el.dataset.change === 'demoAs') { S.me = S.demoAs = el.value; ls.set('tm_demo_as', el.value); S.drawer = ''; S.historyKey = ''; render({ fresh: true }); }
 });
 let inputTimer = 0;
@@ -333,7 +336,7 @@ window.addEventListener('hashchange', () => { const v = location.hash.slice(1); 
 (async function boot() {
   const th = ls.get('tm_theme', ''); if (th) document.documentElement.dataset.theme = th;
   const v = location.hash.slice(1); if (PAGES[v]) S.view = v;
-  if (DEMO) loadDemo();
+  if (DEMO) { loadDemo(); lcSeedDemo(); }
   render();
   if (!DEMO && S.session) { try { await sync(true); } catch (e) { toast(L('النت واقع', 'No connection'), true); } render({ fresh: true }); }
   setInterval(() => { document.querySelectorAll('[data-run]').forEach((el) => { const r = Number(el.dataset.run); if (r) el.textContent = fmtLive(Number(el.dataset.base) + Math.max(0, now() - r)); }); }, 1000);

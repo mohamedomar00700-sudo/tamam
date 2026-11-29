@@ -54,6 +54,7 @@ var TM = (function () {
     d = d || {};
     d.team = d.team || []; d.tasks = d.tasks || {}; d.notices = d.notices || {}; d.routines = d.routines || {};
     d.checks = d.checks || {}; d.config = d.config || {}; d.seq = d.seq || 1000; d.logRows = d.logRows || [];
+    d.accounts = d.accounts || {}; d.batches = d.batches || {};
     return {
       data: d,
       team: function () { return d.team; },
@@ -72,6 +73,11 @@ var TM = (function () {
       setConfig: function (c) { d.config = c; },
       nextId: function (p) { d.seq++; return p + '-' + d.seq; },
       log: function (row) { if (d.keepLog) d.logRows.push(row); },
+      accounts: function () { return Object.keys(d.accounts).map(function (k) { return d.accounts[k]; }); },
+      putAccount: function (a) { d.accounts[a.id] = a; },
+      batches: function () { return Object.keys(d.batches).map(function (k) { return d.batches[k]; }); },
+      batch: function (id) { return d.batches[id]; },
+      putBatch: function (b) { d.batches[b.id] = b; },
     };
   }
 
@@ -122,6 +128,7 @@ var TM = (function () {
           out.routines = db.routines();
           out.checks = db.checks(today, today).filter(function (x) { return L || x.name === me.name; });
           out.team = db.team().map(function (m) { return me.role === 'owner' || m.name === me.name ? m : { name: m.name, ar: m.ar, role: m.role, group: m.group, active: m.active }; });
+          if (L && db.accounts) { out.accounts = db.accounts(); out.batches = db.batches(); }
           out.config = c; out.me = me.name; out.day = today; out.full = !since;
           return out;
         }
@@ -335,6 +342,8 @@ var TM = (function () {
           return out;
         }
 
+        if (action.indexOf('lc') === 0) return lifecycle(me, action, b, out, touchT);
+
         if (action === 'memberSave') {
           if (me.role !== 'owner') fail('not_allowed');
           var nm = str(b.name, 120), em = str(b.email, 200).toLowerCase(); if (!nm) fail('need_title');
@@ -369,10 +378,216 @@ var TM = (function () {
         throw e;
       }
     }
+
+    // ---------- agent lifecycle (accounts, batches, and the SOP steps they generate) ----------
+    function workDays(day, n) { // move n working days (the weekend is skipped), n may be negative
+      var we = cfg().weekend || [5, 6], d = day, step = n < 0 ? -1 : 1, left = Math.abs(n);
+      while (left > 0) { d = addDays(d, step); if (we.indexOf(weekday(d)) < 0) left--; }
+      return d;
+    }
+    function atTime(day, hm) {
+      if (env.at) return env.at(day, hm);
+      return Date.parse(day + 'T' + hm + ':00+02:00');
+    }
+    function roleHolder(acc, role, fallback) {
+      var n = acc && acc.roles ? acc.roles[role] : '';
+      var m = n && member(n);
+      return m && m.active ? m.name : fallback;
+    }
+    function lcTask(me, acc, bt, step, extra) {
+      var to = roleHolder(acc, step.r, bt.by), now = env.now();
+      if (!member(to) || !member(to).active) to = me.name;
+      var anchor = extra && extra.day ? extra.day : bt.dates[step.a];
+      var due = anchor ? atTime(workDays(anchor, step.o || 0), step.hm || '17:00') : 0;
+      // an agent event never starts out late: a step that would fall before today is due today
+      if (extra && extra.agent && due && due < now) due = Math.max(due, atTime(env.day(now), step.hm || '17:00'));
+      var title = (extra && extra.title ? extra.title : step.t) + ' · ' + bt.name + ' · ' + acc.name;
+      var x = {
+        id: db.nextId('T'), title: title.slice(0, 200), details: (step.d || '') + (to !== roleHolder(acc, step.r, '') && step.r !== 'LD' ? (step.d ? '\n' : '') + '(' + LC_ROLE[step.r] + ' step: no ' + LC_ROLE[step.r] + ' person set for this account, so it came to you.)' : ''),
+        by: bt.by, to: to, cat: 'Lifecycle', pri: step.pri || 'normal', due: due, est: step.est || 0,
+        status: 'todo', needReview: false, created: now, updated: now,
+        seenAt: 0, ackAt: 0, startedAt: 0, doneAt: 0, work: 0, runSince: 0, waitMs: 0, waitSince: 0, waitOn: '',
+        subs: [], log: [], ppl: uniq([bt.by, to]),
+        lc: { batch: bt.id, acc: acc.id, k: step.k, st: step.st, a: step.a, o: step.o || 0, mail: step.mail || '', agent: extra && extra.agent || '' },
+      };
+      if (to === me.name) x.seenAt = x.ackAt = now;
+      (step.subs || []).forEach(function (s2, k) { x.subs.push({ id: 's' + (k + 1), t: s2, done: false }); });
+      ev(x, me.name, 'create', { to: to, due: x.due || undefined });
+      bt.tasks.push(x.id);
+      return x;
+    }
+    function lcAgentEvent(me, acc, bt, ag, ev2, day, touchT) {
+      (LC_EVENTS[ev2] || []).forEach(function (step) {
+        var t = lcTask(me, acc, bt, step, { agent: ag.name, title: step.t.replace('{agent}', ag.name), day: day });
+        touchT(t); if (t.to !== me.name) notify('assign', t);
+      });
+    }
+    function lifecycle(me, action, b, out, touchT) {
+      if (!isLead(me)) fail('not_allowed');
+      var now = env.now(), acc, bt;
+      function done() { out.accounts = db.accounts(); out.batches = db.batches(); return out; }
+      function lcLog(id, title, a, d) { db.log({ at: now, who: me.name, kind: 'lifecycle', id: id, title: title, action: a, details: d || '' }); }
+
+      if (action === 'lcAccountSave') {
+        var name = str(b.name, 80); if (!name) fail('need_title');
+        acc = b.id ? db.accounts().filter(function (x) { return x.id === b.id; })[0] : null;
+        if (b.id && !acc) fail('not_found');
+        acc = acc || { id: db.nextId('A'), created: now, by: me.name, pack: {}, active: true };
+        acc.name = name;
+        var roles = {}; Object.keys(LC_ROLE).forEach(function (r) { var n = str((b.roles || {})[r], 120); if (n && member(n)) roles[r] = n; });
+        acc.roles = roles;
+        var em = {}; ['it', 'rtm', 'hr', 'qa', 'tl', 'am'].forEach(function (k) { em[k] = str((b.emails || {})[k], 300).toLowerCase(); });
+        acc.emails = em;
+        acc.accessOwner = b.accessOwner === 'WFM' ? 'WFM' : 'IT';
+        acc.sys1 = str(b.sys1, 300); acc.sys2 = str(b.sys2, 300);
+        acc.active = b.active !== false; acc.updated = now;
+        db.putAccount(acc); lcLog(acc.id, acc.name, b.id ? 'accountEdit' : 'accountNew');
+        out.account = acc.id; return done();
+      }
+      if (action === 'lcPack') {
+        acc = db.accounts().filter(function (x) { return x.id === b.id; })[0]; if (!acc) fail('not_found');
+        var key = str(b.key, 4); if (!/^A[1-9]$/.test(key)) fail('bad_action');
+        acc.pack = acc.pack || {};
+        if (b.done) acc.pack[key] = { at: now, by: me.name, note: str(b.note, 300) }; else delete acc.pack[key];
+        acc.updated = now; db.putAccount(acc); lcLog(acc.id, acc.name, b.done ? 'packTick' : 'packUntick', key);
+        return done();
+      }
+      if (action === 'lcBatchNew') {
+        acc = db.accounts().filter(function (x) { return x.id === b.acc; })[0]; if (!acc) fail('not_found');
+        var bn = str(b.name, 80); if (!bn) fail('need_title');
+        var dates = lcDates(b.dates); if (!dates.train) fail('need_date');
+        bt = { id: db.nextId('B'), acc: acc.id, name: bn, by: me.name, created: now, updated: now, dates: dates, hire: !!b.hire,
+          agents: [], gates: {}, tasks: [], log: [{ at: now, by: me.name, a: 'create' }] };
+        [].concat(b.agents || []).slice(0, 60).forEach(function (a) { var ag = lcAgentFrom(a, now, me); if (ag) bt.agents.push(ag); });
+        LC_STEPS.forEach(function (step) {
+          if (step.hire && !bt.hire) return;
+          var t = lcTask(me, acc, bt, step); touchT(t); if (t.to !== me.name) notify('assign', t);
+        });
+        db.putBatch(bt); lcLog(bt.id, bt.name + ' · ' + acc.name, 'batchNew', { agents: bt.agents.length, tasks: bt.tasks.length });
+        out.batch = bt.id; return done();
+      }
+      bt = db.batch(str(b.batch || b.id, 40)); if (!bt) fail('not_found');
+      acc = db.accounts().filter(function (x) { return x.id === bt.acc; })[0]; if (!acc) fail('not_found');
+
+      if (action === 'lcBatchEdit') {
+        var nb = str(b.name, 80); if (nb) bt.name = nb;
+        var nd = lcDates(b.dates), changed = {};
+        Object.keys(nd).forEach(function (k) { if (nd[k] && nd[k] !== bt.dates[k]) { changed[k] = { from: bt.dates[k] || '', to: nd[k] }; bt.dates[k] = nd[k]; } });
+        if (Object.keys(changed).length) {
+          // open steps follow the new dates; finished ones keep their record
+          bt.tasks.forEach(function (id) {
+            var t = db.task(id); if (!t || !t.lc || t.lc.agent || !isOpen(t) || !changed[t.lc.a]) return;
+            var due = atTime(workDays(bt.dates[t.lc.a], t.lc.o || 0), '17:00');
+            if (due !== t.due) { ev(t, me.name, 'edit', { due: { from: t.due, to: due } }); t.due = due; touchT(t); }
+          });
+          bt.log.push({ at: now, by: me.name, a: 'dates', d: changed });
+        }
+        bt.updated = now; db.putBatch(bt); lcLog(bt.id, bt.name, 'batchEdit', changed);
+        return done();
+      }
+      if (action === 'lcAgent') {
+        var i = Number(b.i), ag;
+        if (b.add) { ag = lcAgentFrom(b.agent || {}, now, me); if (!ag) fail('need_title'); if (bt.agents.some(function (x) { return x.name === ag.name; })) fail('same_person'); bt.agents.push(ag); bt.log.push({ at: now, by: me.name, a: 'agentAdd', d: { name: ag.name } }); }
+        else {
+          ag = bt.agents[i]; if (!ag) fail('not_found');
+          var p2 = b.patch || {};
+          ['hrId', 'shift', 'mentor', 'email'].forEach(function (k) { if (p2[k] !== undefined) ag[k] = str(p2[k], 120); });
+          var st = str(p2.status, 20);
+          if (st && st !== ag.status) {
+            if (!LC_STATUS[st]) fail('bad_action');
+            if ((st === 'dropped' || st === 'left') && !str(p2.note, 300)) fail('need_note');
+            var day = /^\d{4}-\d\d-\d\d$/.test(p2.day || '') ? p2.day : env.day(now);
+            ag.log = ag.log || []; ag.log.push({ at: now, by: me.name, from: ag.status, to: st, day: day, note: str(p2.note, 300) });
+            ag.status = st; ag.statusAt = now; if (st === 'left') ag.lastDay = day;
+            if (LC_EVENTS[st]) lcAgentEvent(me, acc, bt, ag, st, day, touchT);
+          }
+        }
+        bt.updated = now; db.putBatch(bt); lcLog(bt.id, bt.name, 'agent', { name: ag.name, status: ag.status });
+        return done();
+      }
+      if (action === 'lcAgentsBulk') {
+        var to2 = str(b.status, 20); if (!LC_STATUS[to2] || LC_EVENTS[to2] || to2 === 'dropped' || to2 === 'left') fail('bad_action');
+        var from2 = [].concat(b.from || []);
+        bt.agents.forEach(function (ag2) {
+          if (from2.indexOf(ag2.status) < 0) return;
+          ag2.log = ag2.log || []; ag2.log.push({ at: now, by: me.name, from: ag2.status, to: to2, day: env.day(now) }); ag2.status = to2; ag2.statusAt = now;
+        });
+        bt.updated = now; db.putBatch(bt); lcLog(bt.id, bt.name, 'agentsBulk', to2);
+        return done();
+      }
+      if (action === 'lcGate') {
+        var stg = Number(b.st); if (!(stg >= 1 && stg <= 6)) fail('bad_action');
+        if (b.open) { delete bt.gates[stg]; bt.log.push({ at: now, by: me.name, a: 'gateOpen', d: { st: stg } }); }
+        else {
+          var left = bt.tasks.map(function (id) { return db.task(id); }).filter(function (t) { return t && t.lc && t.lc.st === stg && !t.lc.agent && isOpen(t); });
+          var note = str(b.note, 500);
+          if (left.length && !note) fail('gate_open_tasks');
+          bt.gates[stg] = { at: now, by: me.name, note: note, exception: left.length ? left.map(function (t) { return t.id; }) : undefined };
+          bt.log.push({ at: now, by: me.name, a: 'gate', d: { st: stg, exception: left.length || undefined, note: note || undefined } });
+        }
+        bt.updated = now; db.putBatch(bt); lcLog(bt.id, bt.name, b.open ? 'gateOpen' : 'gate', { st: stg, note: str(b.note, 500) });
+        return done();
+      }
+      fail('bad_action');
+    }
+    function lcDates(d) {
+      d = d || {}; var o = {};
+      ['train', 'shadow', 'nest', 'cert'].forEach(function (k) { if (/^\d{4}-\d\d-\d\d$/.test(d[k] || '')) o[k] = d[k]; });
+      return o;
+    }
+    function lcAgentFrom(a, now, me) {
+      var nm = str(a.name, 120); if (!nm) return null;
+      return { name: nm, hrId: str(a.hrId, 40), email: str(a.email, 200).toLowerCase(), shift: str(a.shift, 60), mentor: str(a.mentor, 120), status: 'training', statusAt: now, log: [{ at: now, by: me.name, to: 'training' }] };
+    }
     function pendingAck(n) { return n.to.some(function (x) { return !n.acks[x]; }); }
     return { run: run, cfg: cfg };
   }
 
+
+
+  // ---------- the agent lifecycle SOP (TS-LD-SOP-001): the steps every batch goes through ----------
+  // r = who does it (the account names a person per role), a = the date it hangs on, o = working days from that date,
+  // mail = the ready email that goes with it. hire = only when the batch starts from hiring.
+  var LC_ROLE = { HR: 'HR', LD: 'L&D', QA: 'Quality', OPS: 'Operations / TL', WFM: 'WFM / RTM' };
+  var LC_STAGES = ['Account readiness', 'Sourcing', 'Selection', 'Onboarding', 'Training', 'Nesting', 'Certification', 'Production', 'Performance', 'Development', 'Exit'];
+  var LC_STATUS = { training: 1, shadowing: 1, nesting: 1, certified: 1, dropped: 1, left: 1 };
+  var LC_STEPS = [
+    { k: 'pool', st: 1, r: 'HR', a: 'train', o: -20, est: 60, hire: 1, t: 'Check the internal pool and plan sourcing (1.2 to 1.5x the seats)' },
+    { k: 'ad', st: 1, r: 'HR', a: 'train', o: -18, est: 45, hire: 1, t: "Publish the job ad from the account's hiring profile" },
+    { k: 'assess', st: 2, r: 'LD', a: 'train', o: -10, est: 240, hire: 1, t: "Assess candidates against the account's minimum skills to hire", subs: ['Tests scored against the hiring profile thresholds', 'One role play scored with the rubric', 'Results shared with HR'] },
+    { k: 'offers', st: 2, r: 'HR', a: 'train', o: -6, est: 120, hire: 1, t: 'Send offers and collect signed contracts (plus a reserve list)' },
+    { k: 'w1', st: 3, r: 'HR', a: 'train', o: -3, est: 20, mail: 'w1', t: 'Request training access (wave 1) from IT' },
+    { k: 'file', st: 3, r: 'HR', a: 'train', o: 0, est: 120, hm: '12:00', t: 'Complete employee files and run company induction', subs: ['Contracts and documents', 'Code of conduct, confidentiality and data protection signed', 'Payroll set-up', 'Induction: policies, attendance, leave, penalties, grievance'] },
+    { k: 'handover', st: 3, r: 'HR', a: 'train', o: 0, est: 20, hm: '12:00', mail: 'handover', t: 'Hand the batch over to L&D (names, IDs, assessment scores, needs)' },
+    { k: 'logins', st: 3, r: 'LD', a: 'train', o: 0, est: 30, hm: '13:00', t: 'Test every training login on day 1' },
+    { k: 'buddy', st: 3, r: 'OPS', a: 'train', o: 0, est: 20, t: 'Assign a buddy from the tenured agents to each new agent' },
+    { k: 'quiz', st: 4, r: 'LD', a: 'shadow', o: -1, est: 0, t: 'Track attendance and daily quizzes (remediation after two days below 70%)' },
+    { k: 'w2', st: 4, r: 'LD', a: 'shadow', o: -3, est: 20, mail: 'w2', t: 'Send the go-live access list (wave 2), continuing agents only' },
+    { k: 'seats', st: 4, r: 'OPS', a: 'shadow', o: -2, est: 30, t: 'Arrange shadowing seats with certified agents' },
+    { k: 'exam', st: 4, r: 'LD', a: 'shadow', o: -1, est: 180, t: 'Run the end-of-training exam and role play', subs: ['Written exam (pass mark from the Account Pack)', 'Price and compliance questions all correct', 'One scored role play', 'Retake within 48 hours for anyone who failed'] },
+    { k: 'w2test', st: 4, r: 'LD', a: 'shadow', o: -1, est: 30, hm: '16:00', t: 'Test live logins for every continuing agent' },
+    { k: 'nestprep', st: 5, r: 'OPS', a: 'nest', o: -1, est: 30, t: 'Assign nesting coach and mentors, and set the nesting ramp targets' },
+    { k: 'nestmail', st: 5, r: 'LD', a: 'nest', o: 0, est: 15, hm: '11:00', mail: 'nest', t: 'Send the nesting notification to WFM / RTM' },
+    { k: 'nestflag', st: 5, r: 'WFM', a: 'nest', o: 0, est: 10, hm: '13:00', t: 'Mark the agents as Nesting in schedules and reports' },
+    { k: 'nestqa', st: 5, r: 'QA', a: 'nest', o: 4, est: 60, t: 'Evaluate every nesting agent at least once this week' },
+    { k: 'nominate', st: 5, r: 'OPS', a: 'cert', o: -1, est: 15, mail: 'nominate', t: 'Nominate the agents who met the nesting exit targets for certification' },
+    { k: 'certify', st: 6, r: 'QA', a: 'cert', o: 0, est: 240, t: 'Run certification: random eligible live calls plus one role play', subs: ['Only eligible calls, picked at random', 'Each call at or above the pass mark, no critical error', 'Certificate signed by Quality and the Account Manager'] },
+  ];
+  var LC_EVENTS = {
+    certified: [
+      { k: 'certmail', st: 6, r: 'LD', o: 0, est: 10, mail: 'cert', t: 'Tell WFM / RTM that {agent} is certified (switch to Production)' },
+      { k: 'firstmonth', st: 7, r: 'QA', o: 5, est: 30, t: 'Weekly evaluations for {agent} in the first month of production' },
+    ],
+    dropped: [
+      { k: 'dropmail', st: 4, r: 'LD', o: 0, est: 10, pri: 'high', mail: 'drop', t: "Close {agent}'s access today (left training)" },
+    ],
+    left: [
+      { k: 'exitmail', st: 10, r: 'HR', o: -1, est: 10, pri: 'high', mail: 'exit', t: "Ask IT to revoke {agent}'s access on the last working day" },
+      { k: 'exitint', st: 10, r: 'HR', o: 0, est: 30, t: 'Exit interview for {agent} (reason coded)' },
+      { k: 'handfu', st: 10, r: 'OPS', o: 0, est: 20, t: "Hand over {agent}'s open follow-ups and customer promises" },
+      { k: 'clear', st: 10, r: 'HR', o: 2, est: 30, t: 'Clearance, final settlement and rehire flag for {agent}', subs: ['Equipment, badge and client data returned', 'Final settlement', 'Rehire flag recorded'] },
+    ],
+  };
 
   // ---------- the league: points, streaks and badges, worked out only from stamped facts ----------
   // Fair by design: tasks you give yourself earn nothing, nothing is ever taken away, it resets every week,
@@ -460,6 +675,6 @@ var TM = (function () {
     return { week: wk, rows: rows, champs: champs, team: team, pts: PTS, on: cfg.gamify !== false, mode: cfg.boardMode };
   }
 
-  return { league: league, weekOf: weekOf, addDays: addDays, PTS: PTS, make: make, memdb: memdb, breakdown: breakdown, routinesFor: routinesFor, overdue: overdue, isOpen: isOpen, isLead: isLead, weekday: weekday, DEFAULT_CFG: DEFAULT_CFG };
+  return { LC_ROLE: LC_ROLE, LC_STAGES: LC_STAGES, LC_STEPS: LC_STEPS, LC_EVENTS: LC_EVENTS, LC_STATUS: LC_STATUS, league: league, weekOf: weekOf, addDays: addDays, PTS: PTS, make: make, memdb: memdb, breakdown: breakdown, routinesFor: routinesFor, overdue: overdue, isOpen: isOpen, isLead: isLead, weekday: weekday, DEFAULT_CFG: DEFAULT_CFG };
 })();
 if (typeof module !== 'undefined') module.exports = TM;

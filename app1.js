@@ -18,7 +18,7 @@ const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric',
 const hmFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const partsFmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 let clockOffset = 0; // server clock minus this device's clock
-const env = { now: () => Date.now() + clockOffset, day: (ms) => dayFmt.format(ms), hm: (ms) => hmFmt.format(ms) };
+const env = { now: () => Date.now() + clockOffset, day: (ms) => dayFmt.format(ms), hm: (ms) => hmFmt.format(ms), at: (day, hm) => wallToMs(day + 'T' + hm) };
 function tzOffset(ms) {
   const p = {}; partsFmt.formatToParts(ms).forEach((x) => { p[x.type] = Number(x.value); });
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
@@ -112,10 +112,12 @@ function merge(res) {
   if (res.routines) { db.data.routines = {}; res.routines.forEach((r) => db.putRoutine(r)); }
   if (res.team) db.data.team = res.team;
   if (res.config) db.setConfig(res.config);
+  if (res.accounts) { db.data.accounts = {}; res.accounts.forEach((a) => db.putAccount(a)); }
+  if (res.batches) { db.data.batches = {}; res.batches.forEach((b) => db.putBatch(b)); }
   if (res.now && !DEMO) clockOffset = res.now - Date.now();
 }
 const saveDemo = () => { if (DEMO) ls.set('tm_demo_v2', db.data); };
-const CREATES = { taskNew: 1, noticeNew: 1, routineSave: 1, memberSave: 1, configSave: 1 };
+const CREATES = { taskNew: 1, noticeNew: 1, routineSave: 1, memberSave: 1, configSave: 1, lcAccountSave: 1, lcPack: 1, lcBatchNew: 1, lcBatchEdit: 1, lcAgent: 1, lcAgentsBulk: 1, lcGate: 1 };
 async function act(action, body) {
   if (DEMO) {
     const res = core.run(me(), action, body);
