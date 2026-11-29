@@ -903,8 +903,8 @@ var TM = (function () {
     { k: 'nestprep', st: 5, r: 'OPS', a: 'nest', o: -1, est: 30, t: 'Assign nesting coach and mentors, and set the nesting ramp targets' },
     { k: 'nestmail', st: 5, r: 'LD', a: 'nest', o: 0, est: 15, hm: '11:00', mail: 'nest', t: 'Send the nesting notification to WFM / RTM' },
     { k: 'nestflag', st: 5, r: 'WFM', a: 'nest', o: 0, est: 10, hm: '13:00', t: 'Mark the agents as Nesting in schedules and reports' },
-    { k: 'nestqa', st: 5, r: 'QA', a: 'nest', o: 4, est: 60, t: 'Evaluate every nesting agent at least once this week' },
-    { k: 'nominate', st: 5, r: 'OPS', a: 'cert', o: -1, est: 15, mail: 'nominate', t: 'Nominate the agents who met the nesting exit targets for certification' },
+    { k: 'nestqa', st: 5, r: 'QA', a: 'cert', o: -2, est: 60, t: 'Evaluate every nesting agent at least once before nomination (weekly if nesting is longer than a week)' },
+    { k: 'nominate', st: 5, r: 'OPS', a: 'cert', o: -1, est: 15, mail: 'nominate', t: 'Nominate the agents who met the nesting exit criteria for certification' },
     { k: 'certify', st: 6, r: 'QA', a: 'cert', o: 0, est: 240, t: 'Run certification: random eligible live calls plus one role play', subs: ['Only eligible calls, picked at random', 'Each call at or above the pass mark, no critical error', 'Certificate signed by Quality and the Account Manager'] },
   ];
   var LC_EVENTS = {
