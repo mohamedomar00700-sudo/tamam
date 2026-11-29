@@ -120,7 +120,7 @@ const BADGE = {
 };
 const WHY = { ack: ['تأكيد استلام سريع', 'Quick confirmations'], done: ['تاسكات خلّصها', 'Tasks finished'], ontime: ['في الميعاد', 'On time'], clean: ['اتعتمدت من أول مرة', 'Approved first time'], rtOn: ['روتين في ميعاده', 'Routine on time'], rtLate: ['روتين بعد الميعاد', 'Routine, late'], rtFull: ['يوم روتين كامل', 'Full routine day'], told: ['تأكيد تبليغ سريع', 'Quick notice confirmations'] };
 const leagueOn = () => core.cfg().gamify !== false;
-const navOk = (k) => (k !== 'overview' || lead()) && (k !== 'league' || leagueOn() || lead());
+const navOk = (k) => (k !== 'overview' || lead()) && (k !== 'cycle' || lead()) && (k !== 'league' || leagueOn() || lead());
 async function loadLeague(force) {
   if (!S.ready || !me() || (!leagueOn() && !lead())) return;
   if (!force && S.leagueAt && Date.now() - S.leagueAt < 60000) return;

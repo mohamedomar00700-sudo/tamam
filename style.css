@@ -354,3 +354,64 @@ kbd { font: 500 11px var(--f-mono); padding: 2px 6px; border: 1px solid var(--li
   .tabbar button span:not(.n) { font-size: 10px; }
   .top .icon-btn { width: 34px; height: 34px; }
 }
+
+/* ---------- lifecycle ---------- */
+.lc-intro { color: var(--ink2); margin: 0 0 14px; line-height: 1.7; }
+.lc-intro a { color: var(--accent); font-weight: 600; }
+.lc-accs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 12px 0 4px; }
+.lc-acc { text-align: start; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; display: grid; gap: 7px; cursor: pointer; font: inherit; color: inherit; }
+.lc-acc:hover { border-color: var(--accent); }
+.lc-acc small { color: var(--ink3); }
+.lc-bar { height: 6px; border-radius: 9px; background: var(--surface2); overflow: hidden; }
+.lc-bar i { display: block; height: 100%; background: var(--ok); }
+.lc-list { display: grid; gap: 10px; }
+.lc-batch { cursor: pointer; display: grid; gap: 10px; }
+.lc-batch:hover, .lc-batch:focus-visible { border-color: var(--accent); outline: none; }
+.lc-bh { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.lc-bh h3, .lc-bh h2 { margin: 0; } .lc-bh small { color: var(--ink3); }
+.lc-strip { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.lc-cell { min-width: 30px; height: 26px; border-radius: 7px; display: inline-grid; place-items: center; font-size: 12px; background: var(--surface2); color: var(--ink3); border: 1px solid var(--line); }
+.lc-strip.big { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; margin-top: 12px; }
+.lc-strip.big .lc-cell { height: auto; padding: 8px 6px; gap: 2px; text-align: center; }
+.lc-cell small { font-size: 11.5px; } .lc-cell em { font-style: normal; font-size: 12px; opacity: .85; }
+.lc-cell.s-done { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.lc-cell.s-exc { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.lc-cell.s-late { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.lc-cell.s-active, .lc-cell.s-ready { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.lc-out { font-size: 12px; color: var(--bad); margin-inline-start: 4px; }
+.lc-agc { display: flex; gap: 6px; flex-wrap: wrap; }
+.lc-next { font-size: 13px; color: var(--ink2); }
+.lc-crumb { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; color: var(--ink3); font-size: 13.5px; }
+.lc-head { margin-bottom: 6px; }
+.lc-dates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.lc-dates div { background: var(--surface2); border-radius: var(--r-s); padding: 8px 10px; display: grid; gap: 2px; }
+.lc-dates small { color: var(--ink3); font-size: 12px; }
+.lc-mails { display: flex; gap: 6px; flex-wrap: wrap; }
+.lc-hint { color: var(--ink3); font-size: 13px; margin: 8px 0 0; line-height: 1.6; }
+.lc-hint.warn { color: var(--warn); }
+.lc-left { margin: 6px 0 12px; padding-inline-start: 18px; color: var(--ink2); font-size: 13.5px; }
+.lc-st { width: auto; min-width: 120px; padding: 5px 8px; }
+.lc-st.s-dropped, .lc-st.s-left { color: var(--bad); } .lc-st.s-certified { color: var(--ok); }
+.lc-stage .sec-h { align-items: center; }
+.lc-n { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--surface2); font-size: 13px; font-weight: 700; flex: none; }
+.lc-stage.s-done .lc-n { background: var(--ok-soft); color: var(--ok); }
+.lc-stage.s-exc .lc-n { background: var(--warn-soft); color: var(--warn); }
+.lc-stage.s-late .lc-n { background: var(--bad-soft); color: var(--bad); }
+.lc-tasks { display: grid; gap: 8px; }
+.lc-pack { display: grid; gap: 6px; }
+.lc-pack label { display: flex; gap: 9px; align-items: flex-start; padding: 7px 9px; border-radius: var(--r-s); background: var(--surface2); cursor: pointer; font-size: 13.5px; }
+.lc-pack input { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.lc-mailcard { display: flex; gap: 12px; align-items: center; background: var(--accent-soft); border-color: transparent; }
+.lc-mailcard > svg { flex: none; color: var(--accent); }
+.lc-mailcard div { flex: 1; display: grid; gap: 2px; } .lc-mailcard small { color: var(--ink2); }
+.lc-mailm h3 { display: flex; gap: 8px; align-items: flex-start; font-size: 15.5px; }
+.lc-mailm h3 svg { flex: none; margin-top: 2px; }
+.lc-mh { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 13.5px; margin-bottom: 10px; }
+.lc-mh small { color: var(--ink3); } .lc-mh em { color: var(--warn); font-style: normal; }
+.lc-body { white-space: pre-wrap; background: var(--surface2); border-radius: var(--r-s); padding: 12px; font: 13.5px/1.6 inherit; font-family: inherit; max-height: 46vh; overflow: auto; margin: 0; text-align: left; }
+@media (max-width: 640px) {
+  .lc-dates { grid-template-columns: repeat(2, 1fr); }
+  .lc-mailcard { flex-wrap: wrap; }
+}
+.lc-mailm h3 svg, .lc-mailcard > svg, .lc-mails svg, .lc-stage .end svg { width: 18px; height: 18px; }
+.lc-mh span { overflow-wrap: anywhere; }

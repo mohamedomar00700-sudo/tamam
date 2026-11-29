@@ -16,6 +16,8 @@ const TABS = {
   Routines: ['ID', 'Item', 'Done by (time)', 'Days', 'For', 'Active', 'Record (JSON)'],
   Checks: ['Day', 'Name', 'Done', 'Skipped', 'Day off', 'Record (JSON)'],
   Record: ['At', 'Who', 'Kind', 'ID', 'Title', 'Action', 'Details'],
+  Accounts: ['ID', 'Account', 'Access owner', 'Active', 'Account Pack done', 'Record (JSON)'],
+  Batches: ['ID', 'Account', 'Batch', 'Training starts', 'Shadowing', 'Nesting', 'Certification', 'Agents', 'Gates closed', 'Record (JSON)'],
 };
 
 function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
@@ -75,6 +77,14 @@ function db_() {
     const ks = Object.keys(c.items || {});
     return [c.day, c.name, ks.filter(function (k) { return c.items[k].st === 'done'; }).length, ks.filter(function (k) { return c.items[k].st === 'skip'; }).length, c.off ? 'Yes' : ''];
   }, 3000);
+  const accounts = store_('Accounts', function (a) { return a.id; }, function (a) {
+    return [a.id, a.name, a.accessOwner, a.active ? 'Yes' : 'No', Object.keys(a.pack || {}).length + '/9'];
+  });
+  const batches = store_('Batches', function (b) { return b.id; }, function (b) {
+    const acc = accounts.get(b.acc);
+    return [b.id, acc ? acc.name : b.acc, b.name, b.dates.train || '', b.dates.shadow || '', b.dates.nest || '', b.dates.cert || '',
+      (b.agents || []).map(function (x) { return x.name + ' (' + x.status + ')'; }).join(', '), Object.keys(b.gates || {}).sort().join(' ')];
+  });
   let team = null; const logRows = [];
   function loadTeam() {
     if (team) return team;
@@ -103,6 +113,8 @@ function db_() {
     setConfig: function (c) { props.setProperty('cfg', JSON.stringify(c)); },
     nextId: function (p) { const n = Number(props.getProperty('seq') || 1000) + 1; props.setProperty('seq', String(n)); return p + '-' + n; },
     log: function (r) { logRows.push([new Date(r.at), r.who, r.kind, r.id, safe_(r.title), r.action, safe_(typeof r.details === 'string' ? r.details : JSON.stringify(r.details || ''))]); },
+    accounts: accounts.all, putAccount: accounts.put,
+    batches: batches.all, batch: batches.get, putBatch: batches.put,
     flush: function () { if (logRows.length) { const sh = tab_('Record'); sh.getRange(sh.getLastRow() + 1, 1, logRows.length, 7).setValues(logRows); logRows.length = 0; } },
   };
 }
@@ -111,6 +123,7 @@ function env_(mail) {
     now: function () { return Date.now(); },
     day: function (ms) { return Utilities.formatDate(new Date(ms), TZ, 'yyyy-MM-dd'); },
     hm: function (ms) { return Utilities.formatDate(new Date(ms), TZ, 'HH:mm'); },
+    at: function (day, hm) { return Utilities.parseDate(day + ' ' + hm, TZ, 'yyyy-MM-dd HH:mm').getTime(); },
     notify: function (kind, item, extra) { if (mail) mail.push({ kind: kind, item: item, extra: extra || {} }); },
   };
 }
