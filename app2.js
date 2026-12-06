@@ -122,7 +122,7 @@ function pageToday() {
 
 function pageTasks() {
   const f = S.f, q = f.q.trim().toLowerCase();
-  let all = db.tasks();
+  let all = db.tasks().filter((t) => t.status !== 'inbox');
   const counts = { mine: all.filter((t) => t.to === S.me && TM.isOpen(t)).length, given: all.filter((t) => t.by === S.me && t.to !== S.me && TM.isOpen(t)).length, all: all.filter(TM.isOpen).length };
   if (f.scope === 'mine') all = all.filter((t) => t.to === S.me);
   else if (f.scope === 'given') all = all.filter((t) => t.by === S.me && t.to !== S.me);

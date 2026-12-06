@@ -243,6 +243,8 @@ function seedDemo() {
     });
   const N = (o) => { const n = Object.assign({ id: 'N-' + (++d.seq), details: '', channel: 'verbal', acks: {}, seen: {} }, o); n.saidAt = n.saidAt || n.at; n.updated = n.at; d.notices[n.id] = n; };
   const K = (id, m, by, to, note) => { d.kudos[id] = { id, at: ago(m), by, to, note }; };
+  const IB = (title, m) => T({ title, by: 'Omar Sami', to: 'Omar Sami', status: 'inbox', inbox: true, created: ago(m), seenAt: ago(m), ackAt: ago(m), log: [] });
+  IB('أسأل IT عن خط الواتساب التاني', 40); IB('فكرة: مسابقة أحسن مكالمة في الأسبوع', 130);
   K('K-1', 50, 'Karim Adel', 'Farida Samir', 'ساعدتني في مكالمة العميلة الزعلانة من فرع أبوظبي');
   K('K-2', 260, 'Dina Magdy', 'Omar Sami', 'شرحلي طريقة الكاليبريشن الجديدة');
   K('K-3', 1500, 'Laila Hany', 'Jana Sherif', 'غطّت مكاني في البريك');

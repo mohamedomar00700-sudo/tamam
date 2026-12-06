@@ -1,7 +1,7 @@
 // Tamam, part 3: the frame, the task sheet, the forms, and every button.
-const NAVS = [['today', L('يومي', 'My day'), 'today'], ['tasks', L('التاسكات', 'Tasks'), 'tasks'], ['told', L('بلّغت', 'I told'), 'told'], ['routine', L('الروتين', 'Routine'), 'routine'], ['league', L('الدوري', 'League'), 'trophy'], ['cycle', L('اللايف سايكل', 'Lifecycle'), 'cycle'], ['overview', L('اللوحة', 'Overview'), 'board'], ['setup', L('الإعدادات', 'Setup'), 'setup']];
-const PAGES = { today: pageToday, tasks: pageTasks, told: pageNotices, routine: pageRoutines, league: pageLeague, cycle: pageCycle, overview: pageBoard, setup: pageSetup };
-const navLabel = (k) => ({ today: L('يومي', 'My day'), tasks: L('التاسكات', 'Tasks'), told: L('بلّغت', 'I told'), routine: L('الروتين', 'Routine'), league: L('الدوري', 'League'), cycle: L('اللايف سايكل', 'Lifecycle'), overview: L('اللوحة', 'Overview'), setup: L('الإعدادات', 'Setup') }[k]);
+const NAVS = [['today', L('يومي', 'My day'), 'today'], ['plan', L('خطتي', 'My plan'), 'plan'], ['tasks', L('التاسكات', 'Tasks'), 'tasks'], ['told', L('بلّغت', 'I told'), 'told'], ['routine', L('الروتين', 'Routine'), 'routine'], ['league', L('الدوري', 'League'), 'trophy'], ['cycle', L('اللايف سايكل', 'Lifecycle'), 'cycle'], ['overview', L('اللوحة', 'Overview'), 'board'], ['setup', L('الإعدادات', 'Setup'), 'setup']];
+const PAGES = { plan: pagePlan, today: pageToday, tasks: pageTasks, told: pageNotices, routine: pageRoutines, league: pageLeague, cycle: pageCycle, overview: pageBoard, setup: pageSetup };
+const navLabel = (k) => ({ plan: L('خطتي', 'My plan'), today: L('يومي', 'My day'), tasks: L('التاسكات', 'Tasks'), told: L('بلّغت', 'I told'), routine: L('الروتين', 'Routine'), league: L('الدوري', 'League'), cycle: L('اللايف سايكل', 'Lifecycle'), overview: L('اللوحة', 'Overview'), setup: L('الإعدادات', 'Setup') }[k]);
 
 // Replace a region's HTML but keep what the person was typing or had picked.
 function swap(root, html, fresh) {
@@ -21,7 +21,7 @@ function swap(root, html, fresh) {
 function badges() {
   const n = now(), my = db.tasks().filter((t) => t.to === S.me && TM.isOpen(t));
   const pn = db.notices().filter((x) => x.to.indexOf(S.me) >= 0 && !x.acks[S.me]).length;
-  return { today: my.filter((t) => !t.ackAt).length + pn, tasks: my.filter((t) => TM.overdue(t, n)).length, told: pn };
+  return { plan: myInbox().length, today: my.filter((t) => !t.ackAt).length + pn, tasks: my.filter((t) => TM.overdue(t, n)).length, told: pn };
 }
 function render(opt) {
   opt = opt || {};
@@ -85,6 +85,8 @@ function logLine(e) {
     case 'repeat': return L('اتعملت لوحدها (تاسك متكررة) بعد ', 'made by itself (repeating task) after ') + esc(d.from || '');
     case 'repeatNext': return L('النسخة الجاية اتعملت: ', 'the next one was made: ') + esc(d.id) + (d.due ? ' · ' + esc(fmtStamp(d.due)) : '');
     case 'skip': return L('اتخطاها المرة دي', 'skipped this one') + q(d.note);
+    case 'triage': return L('رتّبها من الوارد', 'sorted it from the inbox') + (d.to ? L(' لـ ', ' for ') + '<b>' + esc(short(d.to)) + '</b>' : '');
+    case 'clear': return L('مسحها من الوارد', 'threw it out of the inbox');
     case 'backTodo': return L('رجّعها لجديدة', 'moved it back to To do');
     case 'subDone': return L('خلّص بند: ', 'ticked: ') + esc(d.text);
     case 'subUndo': return L('شال علامة بند: ', 'unticked: ') + esc(d.text);
@@ -241,7 +243,7 @@ const DO = {
   loginBack() { S.login = { step: 1, email: S.login ? S.login.email : '' }; render(); },
   excel,
 };
-Object.assign(DO, EXTRA_DO, LC_DO, PRO_DO);
+Object.assign(DO, EXTRA_DO, LC_DO, PRO_DO, PLAN_DO);
 const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
 const FORMS = {
   async task(f) {
@@ -305,7 +307,7 @@ const FORMS = {
   },
 };
 
-Object.assign(FORMS, LC_FORMS);
+Object.assign(FORMS, LC_FORMS, PLAN_FORMS);
 
 async function excel() {
   if (window.TM_ARTIFACT) return toast(L('التحميل شغال في النسخة الحقيقية', 'Downloads work on the real tool'));

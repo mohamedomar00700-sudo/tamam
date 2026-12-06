@@ -501,7 +501,7 @@ var TM = (function () {
           out.tasks = db.tasks().filter(function (x) {
             if (!sees(me, x)) return false;
             if (since) return x.updated > since;
-            return isOpen(x) || x.updated > oldest;
+            return isOpen(x) || x.status === 'inbox' || x.updated > oldest;
           });
           out.notices = db.notices().filter(function (x) { return seesN(me, x) && (since ? x.updated > since : x.updated > oldest || pendingAck(x)); });
           out.routines = db.routines();
@@ -525,7 +525,8 @@ var TM = (function () {
           var tos = uniq([].concat(b.to || me.name)); if (!tos.length) tos = [me.name];
           tos.forEach(activeMember);
           var grp = tos.length > 1 ? 'G' + now : '';
-          var rep = cleanRep(b.rep);
+          var rep = cleanRep(b.rep), inbox = !!b.inbox;
+          if (inbox) tos = [me.name];
           tos.forEach(function (to) {
             var x = {
               id: db.nextId('T'), title: title, details: str(b.details, 4000), by: me.name, to: to,
@@ -537,6 +538,7 @@ var TM = (function () {
             if (grp) x.grp = grp;
             if (rep) { x.rep = rep; x.series = x.id; if (!x.due) x.due = atTime(repNext(rep, '', env.day(now), cfg().weekend, env.day(now)), '17:00'); x.repFrom = env.day(x.due); }
             if (to === me.name) x.seenAt = x.ackAt = now;
+            if (inbox) { x.status = 'inbox'; x.inbox = true; }
             [].concat(b.subs || []).slice(0, 30).forEach(function (s, k) { s = str(s, 200); if (s) x.subs.push({ id: 's' + (k + 1), t: s, done: false }); });
             ev(x, me.name, 'create', { to: to, due: x.due || undefined, est: x.est || undefined });
             if (b.noticeId) { n = db.notice(b.noticeId); if (n && seesN(me, n)) { x.noticeId = n.id; n.taskId = x.id; n.updated = now; touchN(n); } }
@@ -582,6 +584,27 @@ var TM = (function () {
             if (isOpen(t) && t.status !== 'review') fail('bad_state');
             if (!(isBy || L || (isTo && t.status !== 'cancelled'))) fail('not_allowed');
             t.status = 'todo'; t.doneAt = 0; ev(t, me.name, 'reopen', note ? { note: note } : null); touchT(t); return out;
+          }
+          if (act === 'triage' || act === 'clear') { // the inbox: a quick note becomes a real task, or is thrown away
+            if (t.status !== 'inbox' || !isBy) fail('bad_state');
+            if (act === 'clear') { t.status = 'cancelled'; ev(t, me.name, 'clear'); touchT(t); return out; }
+            var tp = b.patch || {}, nt2 = str(b.to, 120) ? activeMember(str(b.to, 120)) : me;
+            if (tp.title !== undefined) { if (!str(tp.title, 200)) fail('need_title'); t.title = str(tp.title, 200); }
+            if (tp.details !== undefined) t.details = str(tp.details, 4000);
+            if (tp.cat !== undefined) t.cat = str(tp.cat, 40);
+            if (PRI[tp.pri]) t.pri = tp.pri;
+            if (tp.due !== undefined) t.due = num(tp.due);
+            if (tp.est !== undefined) t.est = num(tp.est);
+            var rp = cleanRep(tp.rep); if (rp) { t.rep = rp; t.series = t.id; t.repFrom = env.day(t.due || now); if (!t.due) t.due = atTime(repNext(rp, '', env.day(now), cfg().weekend, env.day(now)), '17:00'); }
+            t.status = 'todo'; t.created = now; delete t.inbox;
+            if (nt2.name !== me.name) { t.to = nt2.name; t.ppl = uniq([me.name, nt2.name]); t.seenAt = t.ackAt = 0; t.needReview = !!tp.needReview; }
+            ev(t, me.name, 'triage', { to: t.to, due: t.due || undefined }); touchT(t);
+            if (t.to !== me.name) notify('assign', t); return out;
+          }
+          if (act === 'plan') { // my own plan for the day: when I mean to work on it (a private note, not on the record)
+            if (!isTo) fail('not_allowed');
+            var pa = num(b.at); t.plan = pa ? { at: pa, day: env.day(pa) } : null; if (!pa) delete t.plan;
+            t.updated = now; touchT(t); return out;
           }
           if (!isOpen(t)) fail('closed');
 
