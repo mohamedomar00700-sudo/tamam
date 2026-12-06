@@ -13,7 +13,8 @@ const NTH = { 1: ['أول', 'first'], 2: ['تاني', 'second'], 3: ['تالت',
 function repText(r) {
   if (!r) return '';
   if (r.f === 'wd') return L('كل يوم شغل', 'Every working day');
-  if (r.f === 'week') return (r.n === 2 ? L('كل أسبوعين: ', 'Every 2 weeks: ') : L('كل ', 'Every ')) + r.days.map(dayName).join(L(' و', ', '));
+  if (r.f === 'week') return (r.n === 2 ? L('كل أسبوعين: ', 'Every 2 weeks: ') : r.n > 2 ? L('كل ' + r.n + ' أسابيع: ', 'Every ' + r.n + ' weeks: ') : L('كل ', 'Every ')) + r.days.map(dayName).join(L(' و', ', '));
+  if (r.f === 'nd') return r.n === 1 ? L('كل يوم', 'Every day') : r.n === 2 ? L('يوم آه ويوم لأ', 'Every other day') : L('كل ' + r.n + ' أيام', 'Every ' + r.n + ' days');
   if (r.f === 'month') return r.md === -1 ? L('آخر يوم في كل شهر', 'Last day of every month') : L('كل شهر يوم ', 'Every month on day ') + r.md;
   if (r.f === 'mnth') return L(NTH[r.k][0] + ' ' + dayName(r.wd) + ' في كل شهر', 'The ' + NTH[r.k][1] + ' ' + dayName(r.wd) + ' of every month');
   return '';
@@ -23,10 +24,11 @@ function repFields(v) {
   const r = v.rep || null, k = r ? r.f : '', wd = v.due ? TM.weekday(env.day(v.due)) : TM.weekday(S.day), md = v.due ? Number(env.day(v.due).slice(8)) : Number(S.day.slice(8));
   const opt = (val, label, on) => '<option value="' + val + '" ' + (on ? 'selected' : '') + '>' + label + '</option>';
   return '<div class="fgrp rep-box" data-k="' + k + '"><label class="lb" for="t-rep">' + ic('repeat') + L('بتتكرر؟', 'Does it repeat?') + '</label>' +
-    '<select class="field" id="t-rep" data-change="repKind">' + opt('', L('لأ، مرة واحدة', 'No, just once'), !k) + opt('wd', L('كل يوم شغل', 'Every working day'), k === 'wd') + opt('week', L('كل أسبوع في أيام معينة', 'Weekly on certain days'), k === 'week') +
+    '<select class="field" id="t-rep" data-change="repKind">' + opt('', L('لأ، مرة واحدة', 'No, just once'), !k) + opt('wd', L('كل يوم شغل', 'Every working day'), k === 'wd') + opt('nd', L('كل كام يوم (تحدد الرقم)', 'Every few days (set the number)'), k === 'nd') + opt('week', L('كل أسبوع في أيام معينة', 'Weekly on certain days'), k === 'week') +
     opt('month', L('كل شهر في يوم معين', 'Monthly on a date'), k === 'month') + opt('mnth', L('كل شهر (مثلاً أول أحد)', 'Monthly (e.g. the first Sunday)'), k === 'mnth') + '</select>' +
     '<div class="rep-week">' + chipset('t-repdays', WD.map((d, i) => [String(i), L(d[0], d[1])]), (r && r.days ? r.days : [wd]).map(String), true) +
-    '<select class="field" id="t-repn" style="width:auto">' + opt('1', L('كل أسبوع', 'Every week'), !(r && r.n === 2)) + opt('2', L('كل أسبوعين', 'Every 2 weeks'), r && r.n === 2) + '</select></div>' +
+    '<select class="field" id="t-repn" style="width:auto">' + [1, 2, 3, 4, 6, 8].map((n) => opt(String(n), n === 1 ? L('كل أسبوع', 'Every week') : n === 2 ? L('كل أسبوعين', 'Every 2 weeks') : L('كل ' + n + ' أسابيع', 'Every ' + n + ' weeks'), (r && r.f === 'week' ? r.n || 1 : 1) === n)).join('') + '</select></div>' +
+    '<div class="rep-nd"><span>' + L('كل', 'Every') + '</span><input class="field mini" id="t-repnd" type="number" min="1" max="365" value="' + (r && r.f === 'nd' ? r.n : 2) + '" style="width:80px"><span>' + L('يوم', 'days') + '</span></div>' +
     '<div class="rep-month"><select class="field" id="t-repmd" style="width:auto">' + Array.from({ length: 31 }, (_, i) => opt(i + 1, L('يوم ', 'Day ') + (i + 1), (r && r.md ? r.md : md) === i + 1)).join('') + opt(-1, L('آخر يوم في الشهر', 'Last day of the month'), r && r.md === -1) + '</select></div>' +
     '<div class="rep-mnth"><select class="field" id="t-repk" style="width:auto">' + [1, 2, 3, 4, -1].map((n) => opt(n, L(NTH[n][0], NTH[n][1]), (r && r.k ? r.k : 1) === n)).join('') + '</select>' +
     '<select class="field" id="t-repwd" style="width:auto">' + DAYS_FULL.map((d, i) => opt(i, dayName(i), (r && r.wd != null ? r.wd : wd) === i)).join('') + '</select><span>' + L('في الشهر', 'of the month') + '</span></div>' +
@@ -35,7 +37,8 @@ function repFields(v) {
 function repFromForm() {
   const k = val('t-rep');
   if (k === 'wd') return { f: 'wd' };
-  if (k === 'week') { const days = picked('t-repdays').map(Number); return days.length ? { f: 'week', days, n: Number(val('t-repn')) === 2 ? 2 : 1 } : null; }
+  if (k === 'week') { const days = picked('t-repdays').map(Number); return days.length ? { f: 'week', days, n: Number(val('t-repn')) || 1 } : null; }
+  if (k === 'nd') { const n = Math.round(Number(val('t-repnd'))); return n >= 1 && n <= 365 ? { f: 'nd', n } : null; }
   if (k === 'month') return { f: 'month', md: Number(val('t-repmd')) };
   if (k === 'mnth') return { f: 'mnth', k: Number(val('t-repk')), wd: Number(val('t-repwd')) };
   return null;

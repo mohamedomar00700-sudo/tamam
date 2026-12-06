@@ -201,13 +201,20 @@ function pageRoutines() {
   return h;
 }
 
+// the window the overview looks at: last N days, one picked day, or a from-to span
+function rangeWin() {
+  const n = now(), today = env.day(n), sod = (d) => wallToMs(d + 'T00:00');
+  if (S.f.range === 'day') { const d = S.f.rDay || today; return { from: sod(d), to: sod(d) + DAY - 1, custom: true }; }
+  if (S.f.range === 'span') { let a = S.f.rFrom || env.day(n - 6 * DAY), z = S.f.rTo || today; if (a > z) { const x = a; a = z; z = x; } return { from: sod(a), to: sod(z) + DAY - 1, custom: true }; }
+  return { from: n - (Number(S.f.range) || 7) * DAY, to: n };
+}
 function boardData() {
-  const n = now(), from = n - S.f.range * DAY, all = db.tasks(), cfg = core.cfg();
-  const doneIn = all.filter((t) => t.status === 'done' && t.doneAt >= from), withDue = doneIn.filter((t) => t.due);
-  const open = all.filter(TM.isOpen), acked = all.filter((t) => t.ackAt >= from && t.by !== t.to && t.log.some((e) => e.a === 'ack'));
+  const n = now(), w = rangeWin(), from = w.from, to = w.to, all = db.tasks(), cfg = core.cfg();
+  const doneIn = all.filter((t) => t.status === 'done' && t.doneAt >= from && t.doneAt <= to), withDue = doneIn.filter((t) => t.due);
+  const open = all.filter(TM.isOpen), acked = all.filter((t) => t.ackAt >= from && t.ackAt <= to && t.by !== t.to && t.log.some((e) => e.a === 'ack'));
   const est = doneIn.filter((t) => t.est && t.work);
   const pendN = db.notices().filter((x) => x.to.some((p) => !x.acks[p]));
-  return { n, from, all, cfg, doneIn, withDue, open, acked, est, pendN,
+  return { n, from, to, custom: w.custom, all, cfg, doneIn, withDue, open, acked, est, pendN,
     onTime: withDue.length ? Math.round((withDue.filter((t) => t.doneAt <= t.due).length / withDue.length) * 100) : null,
     avgAck: acked.length ? acked.reduce((s, t) => s + (t.ackAt - t.created), 0) / acked.length : null,
     estRatio: est.length ? est.reduce((s, t) => s + t.work, 0) / est.reduce((s, t) => s + t.est * MIN, 0) : null };
@@ -217,7 +224,10 @@ function pageBoard() {
   const b = boardData(), n = b.n, nudge = b.cfg.nudgeMin * MIN;
   loadHistory();
   const lateOpen = b.open.filter((t) => TM.overdue(t, n)), unack = b.open.filter((t) => !t.ackAt && n - t.created > nudge), waiting = b.open.filter((t) => t.status === 'waiting');
-  let h = '<div class="bar-row"><div class="seg">' + [[1, L('النهارده', 'Today')], [7, L('7 أيام', '7 days')], [30, L('30 يوم', '30 days')]].map((r) => '<button class="' + (S.f.range === r[0] ? 'on' : '') + '" data-a="setf" data-k="range" data-v="' + r[0] + '">' + r[1] + '</button>').join('') + '</div><span class="grow"></span>' +
+  let h = '<div class="bar-row"><div class="seg">' + [[1, L('النهارده', 'Today')], [7, L('7 أيام', '7 days')], [30, L('30 يوم', '30 days')]].map((r) => '<button class="' + (S.f.range === r[0] ? 'on' : '') + '" data-a="setf" data-k="range" data-v="' + r[0] + '">' + r[1] + '</button>').join('') +
+    '<button class="' + (S.f.range === 'day' ? 'on' : '') + '" data-a="rangeMode" data-v="day">' + L('يوم معيّن', 'One day') + '</button><button class="' + (S.f.range === 'span' ? 'on' : '') + '" data-a="rangeMode" data-v="span">' + L('من / إلى', 'From / to') + '</button></div>' +
+    (S.f.range === 'day' ? '<input type="date" class="field mini rng" data-change="rDay" value="' + (S.f.rDay || env.day(n)) + '" max="' + env.day(n) + '">' : '') +
+    (S.f.range === 'span' ? '<span class="rng-span"><input type="date" class="field mini rng" data-change="rFrom" value="' + (S.f.rFrom || env.day(n - 6 * DAY)) + '" max="' + env.day(n) + '"><span>←</span><input type="date" class="field mini rng" data-change="rTo" value="' + (S.f.rTo || env.day(n)) + '" max="' + env.day(n) + '"></span>' : '') + '<span class="grow"></span>' +
     '<button class="btn sm" data-a="excel">' + ic('down') + L('تحميل Excel', 'Download Excel') + '</button></div>';
   h += '<div class="stats">' +
     '<div class="stat ' + (lateOpen.length ? 'bad' : 'ok') + '"><b>' + lateOpen.length + '</b><span>' + L('متأخر دلوقتي', 'Late right now') + '</span><small>' + b.open.length + L(' مفتوحة', ' open') + '</small></div>' +
@@ -236,11 +246,11 @@ function pageBoard() {
   att.sort((a, c) => c.w - a.w);
   const attH = att.length ? att.slice(0, 14).map((a) => '<div class="att" data-a="' + (a.id ? 'open' : 'goNotice') + '" data-id="' + (a.id || a.nid) + '"><span class="pill ' + (a.k === 'wait' ? 'waiting' : a.k) + '">' + (a.id || a.nid) + '</span><div class="grow"><b>' + esc(a.t) + '</b><small>' + esc(a.s) + '</small></div></div>').join('') : emptyBox(L('مفيش حاجة واقعة دلوقتي', 'Nothing is slipping right now'));
   // people
-  const days = []; for (let k = Math.min(S.f.range, 7) - 1; k >= 0; k--) days.push(env.day(n - k * DAY));
+  const days = []; if (b.custom) { for (let d = b.to; d >= b.from && days.length < 14; d -= DAY) days.unshift(env.day(d)); } else for (let k = Math.min(Number(S.f.range) || 7, 7) - 1; k >= 0; k--) days.push(env.day(n - k * DAY));
   const hist = S.history || [];
   const rows = db.team().filter((m) => m.active).map((m) => {
     const mineOpen = b.open.filter((t) => t.to === m.name), done = b.doneIn.filter((t) => t.to === m.name), wd = done.filter((t) => t.due);
-    const work = b.all.filter((t) => t.to === m.name && (t.doneAt >= b.from || TM.isOpen(t))).reduce((s, t) => s + workMs(t), 0);
+    const work = b.all.filter((t) => t.to === m.name && ((t.doneAt >= b.from && t.doneAt <= b.to) || TM.isOpen(t))).reduce((s, t) => s + workMs(t), 0);
     const ack = b.acked.filter((t) => t.to === m.name && t.log.some((e) => e.a === 'ack' && e.by === m.name));
     let rn = 0, rd = 0;
     const heat = days.map((d) => { const x = dotsFor(m, d, hist.concat(db.checks(S.day, S.day)).find((c) => c.day === d && c.name === m.name)); rn += x.n; rd += x.done; const p = x.n ? x.done / x.n : -1; return '<i title="' + d + '" style="' + (p < 0 ? '' : 'background:' + (p >= 0.99 ? 'var(--ok)' : p >= 0.6 ? 'var(--warn)' : 'var(--bad)')) + '"></i>'; }).join('');
@@ -259,7 +269,7 @@ function pageBoard() {
   return h;
 }
 async function loadHistory() {
-  const to = env.day(now() - DAY), from = env.day(now() - 7 * DAY), key = from + to + S.me;
+  const w = rangeWin(), to = w.custom ? env.day(Math.min(w.to, now())) : env.day(now() - DAY), from = w.custom ? env.day(w.from) : env.day(now() - 7 * DAY), key = from + to + S.me;
   if (S.historyKey === key) return;
   S.historyKey = key;
   if (DEMO) { S.history = core.run(me(), 'history', { from, to }).history; return; }
@@ -271,7 +281,7 @@ function pageSetup() {
   let h = '<div class="card sec"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">' + av(m.name, 'lg') + '<div class="grow"><b>' + esc(pname(m.name)) + '</b><br><small style="color:var(--ink3)">' + lbl(ROLE, m.role) + (m.group ? ' · ' + esc(m.group) : '') + '</small></div>' +
     '<div class="seg"><button class="' + (lang === 'ar' ? 'on' : '') + '" data-a="lang" data-v="ar">عربي</button><button class="' + (lang === 'en' ? 'on' : '') + '" data-a="lang" data-v="en">English</button></div>' +
     (ls.get('tm_buddy_off_' + S.me, false) ? '<button class="btn sm" data-a="buddyBack">' + L('رجّع نعناع', 'Bring Mint back') + '</button>' : '') + '<button class="btn sm" data-a="theme">' + L('فاتح / غامق', 'Light / dark') + '</button>' +
-    (window.Notification && Notification.permission !== 'granted' && !window.TM_ARTIFACT ? '<button class="btn sm" data-a="notif">' + L('فعّل التنبيهات', 'Turn on alerts') + '</button>' : '') +
+    (!window.TM_ARTIFACT ? '<button class="btn sm" data-a="notif">' + ic('bell') + L('التنبيهات', 'Alerts') + '</button>' : '') +
     (DEMO ? '' : '<button class="btn sm danger" data-a="signout">' + L('خروج', 'Sign out') + '</button>') + '</div></div>';
   if (DEMO) h += '<div class="card sec"><div class="sec-h"><h2>' + L('نسخة تجريبية', 'Demo copy') + '</h2></div><p style="margin:0 0 10px;color:var(--ink2)">' + L('الأسماء والتاسكات هنا مش حقيقية، وكل اللي بتعمله بيتحفظ على جهازك بس. في النسخة الحقيقية الوقت بيتسجل من السيرفر والتنبيهات بتتبعت بالإيميل.', 'The names and tasks here are made up and everything you do stays on this device. On the real tool the server stamps the time and reminders go out by email.') + '</p><button class="btn sm" data-a="resetDemo">' + L('رجّع البيانات التجريبية من الأول', 'Reset the demo data') + '</button></div>';
   if (!owner) return h;
@@ -285,6 +295,7 @@ function pageSetup() {
     '<div class="fgrp"><label class="lb" for="c-max">' + L('وقّف التايمر المنسي بعد (ساعة)', 'Stop a forgotten timer after (hours)') + '</label><input class="field" id="c-max" type="number" min="1" max="24" value="' + cfg.maxRunHours + '"></div>' +
     '<div class="fgrp"><label class="lb" for="c-mail">' + L('إيميل عند تاسك جديدة', 'Email on a new task') + '</label><select class="field" id="c-mail">' + [['all', L('كل التاسكات', 'Every task')], ['high', L('المهم والعاجل بس', 'High and urgent only')], ['none', L('من غير إيميل', 'No email')]].map((o) => '<option value="' + o[0] + '" ' + (cfg.mailAssign === o[0] ? 'selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>' +
     '<div class="fgrp"><label class="lb" for="c-digest">' + L('ملخص الصبح وتقرير آخر اليوم', 'Morning summary and end of day report') + '</label><select class="field" id="c-digest"><option value="1" ' + (cfg.mailDigest ? 'selected' : '') + '>' + L('شغال', 'On') + '</option><option value="" ' + (cfg.mailDigest ? '' : 'selected') + '>' + L('واقف', 'Off') + '</option></select></div></div>' +
+    '<div class="fgrp"><label class="lb" for="c-account">' + L('اسم الأكونت الحالي (بيظهر لكل الناس)', 'Current account name (everyone sees it)') + '</label><input class="field" id="c-account" maxlength="60" value="' + esc(core.cfg().account || S.accName || '') + '"></div>' +
     '<div class="frow"><div class="fgrp"><label class="lb" for="c-buddy">' + L('نعناع (الرفيق في صفحة يومي)', 'Mint (the buddy on My day)') + '</label><select class="field" id="c-buddy"><option value="1" ' + (cfg.buddy !== false ? 'selected' : '') + '>' + L('شغال للفريق', 'On for the team') + '</option><option value="" ' + (cfg.buddy === false ? 'selected' : '') + '>' + L('واقف', 'Off') + '</option></select></div></div>' +
     '<div class="frow"><div class="fgrp"><label class="lb" for="c-gam">' + L('الدوري والنقط', 'League and points') + '</label><select class="field" id="c-gam"><option value="1" ' + (cfg.gamify !== false ? 'selected' : '') + '>' + L('شغال', 'On') + '</option><option value="" ' + (cfg.gamify === false ? 'selected' : '') + '>' + L('واقف', 'Off') + '</option></select></div>' +
     '<div class="fgrp"><label class="lb" for="c-mode">' + L('الأعضاء يشوفوا في الترتيب', 'Members see in the standings') + '</label><select class="field" id="c-mode"><option value="all" ' + (cfg.boardMode !== 'top' ? 'selected' : '') + '>' + L('مجموعتهم كلها', 'Their whole group') + '</option><option value="top" ' + (cfg.boardMode === 'top' ? 'selected' : '') + '>' + L('أول 3 وترتيبهم هم بس', 'Top 3 and their own rank only') + '</option></select></div>' +

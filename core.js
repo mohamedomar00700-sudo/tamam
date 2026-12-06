@@ -56,7 +56,8 @@ var TM = (function () {
     if (!r || typeof r !== 'object') return null;
     var wd = function (x) { x = Number(x); return x >= 0 && x <= 6 && Math.round(x) === x; };
     if (r.f === 'wd') return { f: 'wd' };
-    if (r.f === 'week') { var days = uniq([].concat(r.days || []).map(Number).filter(wd).map(function (x) { return x + 1; })).map(function (x) { return x - 1; }).sort(); return days.length ? { f: 'week', days: days, n: Number(r.n) === 2 ? 2 : 1 } : null; }
+    if (r.f === 'week') { var days = uniq([].concat(r.days || []).map(Number).filter(wd).map(function (x) { return x + 1; })).map(function (x) { return x - 1; }).sort(); var wn = Math.round(Number(r.n)); return days.length ? { f: 'week', days: days, n: wn >= 2 && wn <= 8 ? wn : 1 } : null; }
+    if (r.f === 'nd') { var nd = Math.round(Number(r.n)); return nd >= 1 && nd <= 365 ? { f: 'nd', n: nd } : null; }
     if (r.f === 'month') { var md = Number(r.md); return (md >= 1 && md <= 31) || md === -1 ? { f: 'month', md: Math.round(md) } : null; }
     if (r.f === 'mnth') { var k = Number(r.k); return ((k >= 1 && k <= 4) || k === -1) && wd(r.wd) ? { f: 'mnth', k: Math.round(k), wd: Number(r.wd) } : null; }
     return null;
@@ -67,10 +68,11 @@ var TM = (function () {
     if (rep.f === 'wd') return (weekend || [5, 6]).indexOf(w) < 0;
     if (rep.f === 'week') {
       if (rep.days.indexOf(w) < 0) return false;
-      if (rep.n !== 2 || !from) return true;
+      if (!(rep.n > 1) || !from) return true;
       var wk = function (x) { return Math.floor((Date.parse(x + 'T00:00:00Z') / 864e5 + 4) / 7); }; // weeks since 1970 (Thursday based)
-      return (wk(day) - wk(from)) % 2 === 0;
+      return (((wk(day) - wk(from)) % rep.n) + rep.n) % rep.n === 0;
     }
+    if (rep.f === 'nd') { if (!from) return true; var gap = Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 864e5); return gap >= 0 && gap % rep.n === 0; }
     if (rep.f === 'month') return rep.md === -1 ? dd === last : dd === Math.min(rep.md, last);
     if (rep.f === 'mnth') { if (w !== rep.wd) return false; return rep.k === -1 ? dd + 7 > last : Math.ceil(dd / 7) === rep.k; }
     return false;
@@ -92,7 +94,8 @@ var TM = (function () {
       data: d,
       team: function () { return d.team; },
       saveMember: function (m) { var i = d.team.findIndex(function (x) { return x.name === m.name; }); if (i < 0) d.team.push(m); else d.team[i] = m; },
-      tasks: function () { return Object.keys(d.tasks).map(function (k) { return d.tasks[k]; }); },
+      tasks: function () { return Object.keys(d.tasks).map(function (k) { return d.tasks[k]; }).filter(function (t) { return t.status !== 'deleted'; }); },
+      allTasks: function () { return Object.keys(d.tasks).map(function (k) { return d.tasks[k]; }); },
       task: function (id) { return d.tasks[id]; },
       putTask: function (t) { d.tasks[t.id] = t; },
       notices: function () { return Object.keys(d.notices).map(function (k) { return d.notices[k]; }); },
@@ -154,9 +157,10 @@ var TM = (function () {
             }
           });
           var oldest = now - 45 * 864e5;
-          out.tasks = db.tasks().filter(function (x) {
+          out.tasks = (db.allTasks ? db.allTasks() : db.tasks()).filter(function (x) {
             if (!sees(me, x)) return false;
             if (since) return x.updated > since;
+            if (x.status === 'deleted') return false;
             return isOpen(x) || x.status === 'inbox' || x.updated > oldest;
           });
           out.notices = db.notices().filter(function (x) { return seesN(me, x) && (since ? x.updated > since : x.updated > oldest || pendingAck(x)); });
@@ -165,6 +169,8 @@ var TM = (function () {
           out.team = db.team().map(function (m) { return me.role === 'owner' || m.name === me.name ? m : { name: m.name, ar: m.ar, role: m.role, group: m.group, active: m.active }; });
           if (L && db.accounts) { out.accounts = db.accounts(); out.batches = db.batches(); }
           if (db.kudos) out.kudos = db.kudos().filter(function (k) { return since ? k.at > since : k.at > oldest; });
+          var acc0 = db.accounts ? db.accounts().filter(function (a) { return a.active !== false; })[0] : null;
+          out.accName = c.account || (acc0 ? acc0.name : '');
           out.config = c; out.me = me.name; out.day = today; out.full = !since;
           return out;
         }
@@ -325,6 +331,18 @@ var TM = (function () {
             stopRun(t, now); stopWait(t, now); t.status = 'todo'; t.waitOn = '';
             ev(t, me.name, 'backTodo'); touchT(t); return out;
           }
+          if (act === 'delete') { // a task sent by mistake: the sender (or the owner) removes it; the record keeps who and why
+            if (!(isBy || me.role === 'owner')) fail('not_allowed');
+            stopRun(t, now); stopWait(t, now); t.status = 'deleted'; t.deletedBy = me.name; t.deletedAt = now;
+            ev(t, me.name, 'delete', note ? { note: note } : null); touchT(t); return out;
+          }
+          if (act === 'subDel' || act === 'subEdit') {
+            if (!(isTo || isBy || L)) fail('not_allowed');
+            var sx = (t.subs || []).filter(function (x) { return x.id === b.sid; })[0]; if (!sx) fail('not_found');
+            if (act === 'subDel') { t.subs = t.subs.filter(function (x) { return x.id !== b.sid; }); ev(t, me.name, 'subDel', { text: sx.t }); }
+            else { if (!note) fail('need_note'); var was = sx.t; sx.t = note.slice(0, 200); ev(t, me.name, 'subEdit', { text: sx.t, from: was }); }
+            touchT(t); return out;
+          }
           if (act === 'cancel') {
             if (!(isBy || L)) fail('not_allowed');
             if (!note) fail('need_note');
@@ -465,6 +483,7 @@ var TM = (function () {
           if (q.mailAssign === 'all' || q.mailAssign === 'high' || q.mailAssign === 'none') c2.mailAssign = q.mailAssign;
           if (q.mailDigest !== undefined) c2.mailDigest = !!q.mailDigest;
           if (q.appUrl !== undefined) c2.appUrl = str(q.appUrl, 300);
+          if (q.account !== undefined) c2.account = str(q.account, 60);
           if (q.gamify !== undefined) c2.gamify = !!q.gamify;
           if (q.boardMode === 'all' || q.boardMode === 'top') c2.boardMode = q.boardMode;
           if (num(q.teamGoal)) c2.teamGoal = Math.min(100, num(q.teamGoal));

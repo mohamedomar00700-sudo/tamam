@@ -112,6 +112,7 @@ function merge(res) {
   if (res.routines) { db.data.routines = {}; res.routines.forEach((r) => db.putRoutine(r)); }
   if (res.team) db.data.team = res.team;
   if (res.config) db.setConfig(res.config);
+  if (res.accName !== undefined) S.accName = res.accName;
   if (res.accounts) { db.data.accounts = {}; res.accounts.forEach((a) => db.putAccount(a)); }
   if (res.batches) { db.data.batches = {}; res.batches.forEach((b) => db.putBatch(b)); }
   (res.kudos || []).forEach((k) => db.putKudos(k));

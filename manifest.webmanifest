@@ -1,0 +1,16 @@
+{
+  "name": "تمام · Tamam",
+  "short_name": "تمام",
+  "description": "Account tasks, notices and routines",
+  "start_url": "./#today",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#001C54",
+  "theme_color": "#001C54",
+  "dir": "rtl",
+  "lang": "ar",
+  "icons": [
+    { "src": "assets/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

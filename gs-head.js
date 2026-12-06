@@ -108,7 +108,7 @@ function db_() {
       if (i >= 0) sh.getRange(i + 2, 1, 1, 6).setValues(vals); else sh.appendRow(vals[0]);
       const j = list.findIndex(function (x) { return x.name === m.name; }); if (j >= 0) list[j] = m; else list.push(m);
     },
-    tasks: tasks.all, task: tasks.get, putTask: tasks.put,
+    tasks: function () { return tasks.all().filter(function (t) { return t.status !== 'deleted'; }); }, allTasks: tasks.all, task: tasks.get, putTask: tasks.put,
     notices: notices.all, notice: notices.get, putNotice: notices.put,
     routines: routines.all, putRoutine: routines.put,
     checks: function (from, to) { return checks.all().filter(function (c) { return c.day >= from && c.day <= to; }); },

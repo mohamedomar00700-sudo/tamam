@@ -62,3 +62,13 @@
 - `theme.css` (after `style.css`) carries the Tech Source colours: navy #001C54, deep blue #0B3F74, blue #1268B3, sky #2484C6, orange #FF6B1A.
 - `gfx.js` (loaded last) draws the 3D-style graphics in SVG: Mint the tea glass, the stone pyramid, the league trophy, page emblems, stat icons and the sign-in screen. It only changes how things are drawn.
 - `assets/` holds the Tech Source logo (white for dark panels, navy mark for the phone top bar).
+
+## v9: guide, suggestions, alerts
+
+- **First-run tour** per person (the `?` button in the top bar brings it back) and a short, dismissible line at the top of each page.
+- **Suggested steps by task kind** (`guide.js` → `STEP_TPL`): cancel a day off, leave, shift change, AUX, absence, complaint, booking, offer, client request, coaching, calibration, Odoo errors, report, new batch, system issue, meeting. Shown in the new-task window as you type and in the task sheet of a task with no steps. Each can also open a follow-up task for another group (RTM, Quality, Operations). Steps can be edited or removed.
+- **Delete a task sent by mistake** (creator or owner), kept in the record as `deleted` and hidden everywhere.
+- **Overview range**: today, 7 days, 30 days, one picked day, or from / to. A per-group table (open, late, unconfirmed, done, on time, workload, last 7 days).
+- **Any expected time** (minutes, hours or work days) and repeats every N days or every N weeks.
+- **Alerts on computer and phone** (`sw.js`, `manifest.webmanifest`): new things, mentions, finished tasks (and by whom), confirmations, due soon, late, routine items, and optionally the whole team for leads. Each person picks what they want (saved per device). Alerts arrive while Tamam is open, even in a background tab; when the browser is closed, the existing emails still go out. Installable as an app.
+- The account name (Setup → current account, or the first active Lifecycle account) shows for everyone.

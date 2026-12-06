@@ -431,8 +431,8 @@ body.is-dragging { cursor: grabbing; -webkit-user-select: none; user-select: non
 .pill.rep svg, .pill.todo svg { width: 13px; height: 13px; }
 .rep-m { color: var(--accent); }
 .rep-box .lb { display: inline-flex; align-items: center; gap: 6px; } .rep-box .lb svg { width: 15px; height: 15px; }
-.rep-box .rep-week, .rep-box .rep-month, .rep-box .rep-mnth { display: none; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-.rep-box[data-k="week"] .rep-week, .rep-box[data-k="month"] .rep-month, .rep-box[data-k="mnth"] .rep-mnth { display: flex; }
+.rep-box .rep-week, .rep-box .rep-month, .rep-box .rep-mnth, .rep-box .rep-nd { display: none; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.rep-box[data-k="week"] .rep-week, .rep-box[data-k="month"] .rep-month, .rep-box[data-k="mnth"] .rep-mnth, .rep-box[data-k="nd"] .rep-nd { display: flex; }
 .rep-box .rep-note { display: none; margin-top: 6px; color: var(--ink3); font-size: 12px; }
 .rep-box:not([data-k=""]) .rep-note { display: block; }
 .rep-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0 12px; padding: 10px 12px; border-radius: var(--r-s); background: var(--accent-soft); color: var(--ink); }
