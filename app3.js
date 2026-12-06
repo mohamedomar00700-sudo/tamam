@@ -115,6 +115,7 @@ function renderDrawer(opt) {
     if (mine || Ld) acts += B('done', L('خلصت', 'Done'), 'ok', 'check');
   }
   if (t.status === 'review' && (by || Ld)) acts += B('approve', L('اعتمد', 'Approve'), 'ok', 'check') + B('return', L('رجّعها', 'Send back'), '');
+  if (t.to !== S.me && t.to !== 'system') acts += '<button class="btn ghost" data-a="kudosNew" data-to="' + esc(t.to) + '" data-task="' + t.id + '">' + ic('heart') + L('اشكر ', 'Thank ') + esc(short(t.to)) + '</button>';
   if (open && (mine || by || Ld)) acts += B('handoff', L('حوّلها لحد', 'Hand over'), 'ghost', 'hand');
   if (open && (by || Ld)) acts += '<button class="btn ghost" data-a="editTask" data-id="' + t.id + '">' + ic('edit') + L('عدّل', 'Edit') + '</button>' + B('cancel', L('الغيها', 'Cancel it'), 'ghost danger');
   if (!open || (t.status === 'review' && mine)) acts += (by || Ld || (mine && t.status !== 'cancelled')) ? B('reopen', L('افتحها تاني', 'Reopen'), '') : '';
@@ -283,7 +284,7 @@ const FORMS = {
   },
   async config() {
     const lines = (id) => val(id).split('\n').map((x) => x.trim()).filter(Boolean);
-    const res = await act('configSave', { config: { cats: lines('c-cats'), groups: lines('c-groups'), nudgeMin: Number(val('c-nudge')), maxRunHours: Number(val('c-max')), mailAssign: val('c-mail'), mailDigest: !!val('c-digest'), gamify: !!val('c-gam'), boardMode: val('c-mode'), teamGoal: Number(val('c-goal')), appUrl: location.origin + location.pathname } });
+    const res = await act('configSave', { config: { cats: lines('c-cats'), groups: lines('c-groups'), nudgeMin: Number(val('c-nudge')), maxRunHours: Number(val('c-max')), mailAssign: val('c-mail'), mailDigest: !!val('c-digest'), gamify: !!val('c-gam'), buddy: !!val('c-buddy'), boardMode: val('c-mode'), teamGoal: Number(val('c-goal')), appUrl: location.origin + location.pathname } });
     if (res.ok) toast(L('اتحفظ', 'Saved'));
   },
   async login() {

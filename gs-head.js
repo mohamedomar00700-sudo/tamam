@@ -17,6 +17,7 @@ const TABS = {
   Checks: ['Day', 'Name', 'Done', 'Skipped', 'Day off', 'Record (JSON)'],
   Record: ['At', 'Who', 'Kind', 'ID', 'Title', 'Action', 'Details'],
   Accounts: ['ID', 'Account', 'Access owner', 'Active', 'Account Pack done', 'Record (JSON)'],
+  Kudos: ['ID', 'At', 'From', 'To', 'Why', 'Task', 'Record (JSON)'],
   Batches: ['ID', 'Account', 'Batch', 'Training starts', 'Shadowing', 'Nesting', 'Certification', 'Agents', 'Gates closed', 'Record (JSON)'],
 };
 
@@ -85,6 +86,9 @@ function db_() {
     return [b.id, acc ? acc.name : b.acc, b.name, b.dates.train || '', b.dates.shadow || '', b.dates.nest || '', b.dates.cert || '',
       (b.agents || []).map(function (x) { return x.name + ' (' + x.status + ')'; }).join(', '), Object.keys(b.gates || {}).sort().join(' ')];
   });
+  const kudos = store_('Kudos', function (k) { return k.id; }, function (k) {
+    return [k.id, new Date(k.at), k.by, k.to, k.note, k.taskId || ''];
+  });
   let team = null; const logRows = [];
   function loadTeam() {
     if (team) return team;
@@ -115,6 +119,7 @@ function db_() {
     log: function (r) { logRows.push([new Date(r.at), r.who, r.kind, r.id, safe_(r.title), r.action, safe_(typeof r.details === 'string' ? r.details : JSON.stringify(r.details || ''))]); },
     accounts: accounts.all, putAccount: accounts.put,
     batches: batches.all, batch: batches.get, putBatch: batches.put,
+    kudos: kudos.all, putKudos: kudos.put,
     flush: function () { if (logRows.length) { const sh = tab_('Record'); sh.getRange(sh.getLastRow() + 1, 1, logRows.length, 7).setValues(logRows); logRows.length = 0; } },
   };
 }
