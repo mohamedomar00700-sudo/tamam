@@ -20,14 +20,23 @@ function matchPerson(w1, w2) {
 }
 function parseQuick(raw) {
   let s = ' ' + String(raw || '').replace(/\s+/g, ' ') + ' ';
-  const o = { to: [], pri: '', cat: '', est: 0, due: 0, unknown: [] }, E = '(?=\\s)';
+  const o = { to: [], pri: '', cat: '', est: 0, due: 0, unknown: [], rep: null }, E = '(?=\\s)';
   const take = (re, fn) => { s = s.replace(re, function () { const r = fn.apply(null, arguments); return r === false ? arguments[0] : ' ' + (typeof r === 'string' ? r : '') + ' '; }); };
   take(/@([^\s@]+)(?:\s+([^\s@!#]+))?/g, (m, w1, w2) => { const p = matchPerson(w1, w2); if (!p) { o.unknown.push('@' + w1); return false; } if (o.to.indexOf(p.m.name) < 0) o.to.push(p.m.name); return p.used === 1 && w2 ? w2 : ''; });
   take(new RegExp('\\s(!!|!عاجل|!urgent)' + E, 'gi'), () => { o.pri = 'urgent'; });
   take(new RegExp('\\s(!مهم|!high|!)' + E, 'gi'), () => { if (!o.pri) o.pri = 'high'; });
   take(new RegExp('\\s(!low|!على_مهلك|!عادي)' + E, 'gi'), () => { if (!o.pri) o.pri = 'low'; });
   take(/\s#([^\s#]+)/g, (m, w) => { const c = core.cfg().cats.find((x) => nk(x).replace(/[\s/]/g, '').indexOf(nk(w)) === 0); if (!c) return false; o.cat = c; });
-  let off = null, hm = null, rel = 0;
+  let off = null, hm = null, rel = 0, repK = '';
+  take(new RegExp('\\s(?:كل|every)\\s+(يوم شغل|يوم|اسبوع|أسبوع|شهر|day|weekday|week|month|[^\\s]+)' + E, 'gi'), (m, w) => {
+    const k = nk(w);
+    if (/^(يوم شغل|يوم|day|weekday)$/.test(k)) { o.rep = { f: 'wd' }; return; }
+    if (/^(اسبوع|week)$/.test(k)) { repK = 'week'; return; }
+    if (/^(شهر|month)$/.test(k)) { repK = 'month'; return; }
+    const d = DAYW.find((x) => x[0].indexOf(k) >= 0 || x[0].indexOf('ال' + k) >= 0); if (!d) return false;
+    o.rep = o.rep && o.rep.f === 'week' ? { f: 'week', days: o.rep.days.concat(d[1]), n: 1 } : { f: 'week', days: [d[1]], n: 1 };
+    off = (d[1] - TM.weekday(env.day(now())) + 7) % 7;
+  });
   take(new RegExp('\\s(بعد بكر[ةه])' + E, 'g'), () => { off = 2; });
   take(new RegExp('\\s(النهارد[ةه]|اليوم|today)' + E, 'gi'), () => { off = 0; });
   take(new RegExp('\\s(بكر[ةه]|غدا|tomorrow)' + E, 'gi'), () => { off = 1; });
@@ -55,13 +64,16 @@ function parseQuick(raw) {
     const t = hm || [18, 0], at = (d) => wallToMs(env.day(now() + d * DAY) + 'T' + String(t[0]).padStart(2, '0') + ':' + String(t[1]).padStart(2, '0'));
     o.due = at(off || 0); if (off == null && o.due < now()) o.due = at(1);
   }
+  const base = o.due ? env.day(o.due) : S.day;
+  if (repK === 'week') o.rep = { f: 'week', days: [TM.weekday(base)], n: 1 };
+  if (repK === 'month') o.rep = { f: 'month', md: Number(base.slice(8)) };
   o.title = s.replace(/\s+/g, ' ').trim();
   return o;
 }
 function quickBar() {
   return '<div class="qa card"><div class="qa-row">' + ic('plus') + '<input id="qa" class="qa-in" autocomplete="off" placeholder="' + esc(L('اكتب تاسك وادوس Enter… مثال: كلم عملاء الهيدرافيشل @ليلى بكرة 3م !مهم 30د', 'Type a task and press Enter… e.g. Call the HydraFacial leads @Laila tomorrow 3pm !high 30m')) + '">' +
     '<button class="btn sm ghost" data-a="qaMore" title="' + L('افتح كل التفاصيل', 'Open all fields') + '">' + L('تفاصيل', 'More') + '</button></div><div class="qa-prev" id="qa-prev"><span class="qa-hint">' +
-    L('<b>@</b> مين · <b>بكرة 3م</b> إمتى · <b>!</b> مهم · <b>!!</b> عاجل · <b>30د</b> الوقت · <b>#</b> النوع', '<b>@</b> who · <b>tomorrow 3pm</b> when · <b>!</b> high · <b>!!</b> urgent · <b>30m</b> time · <b>#</b> type') + '</span></div></div>';
+    L('<b>@</b> مين · <b>بكرة 3م</b> إمتى · <b>!</b> مهم · <b>!!</b> عاجل · <b>30د</b> الوقت · <b>#</b> النوع · <b>كل أحد</b> تتكرر', '<b>@</b> who · <b>tomorrow 3pm</b> when · <b>!</b> high · <b>!!</b> urgent · <b>30m</b> time · <b>#</b> type · <b>every sunday</b> repeats') + '</span></div></div>';
 }
 function qaPreview() {
   const el = $('#qa'), box = $('#qa-prev'); if (!el || !box) return;
@@ -70,12 +82,12 @@ function qaPreview() {
   box.innerHTML = '<span class="qa-t">' + esc(o.title || L('(اكتب العنوان)', '(write the title)')) + '</span>' +
     (o.to.length ? o.to.map((p) => '<span class="pill">' + av(p).replace('class="av ', 'class="av xs ') + esc(short(p)) + '</span>').join('') : chip(L('ليك إنت', 'for you'))) +
     (o.due ? chip(ic('clock') + esc(fmtDue(o.due)), 'todo') : '') + (o.pri ? chip(lbl(PR, o.pri), o.pri === 'urgent' ? 'bad' : o.pri === 'low' ? '' : 'warn') : '') +
-    (o.est ? chip(fmtDur(o.est * MIN)) : '') + (o.cat ? chip(esc(o.cat)) : '') + o.unknown.map((u) => chip(esc(u) + L(' مش معروف', ' not found'), 'bad')).join('') +
+    (o.est ? chip(fmtDur(o.est * MIN)) : '') + (o.cat ? chip(esc(o.cat)) : '') + (o.rep ? chip(ic('repeat') + esc(repText(o.rep)), 'todo') : '') + o.unknown.map((u) => chip(esc(u) + L(' مش معروف', ' not found'), 'bad')).join('') +
     '<span class="qa-enter">' + ic('enter') + 'Enter</span>';
 }
 async function qaSubmit(open) {
   const el = $('#qa'); if (!el) return;
-  const o = parseQuick(el.value), b = { title: o.title, to: o.to.length ? o.to : [S.me], due: o.due, pri: o.pri || 'normal', est: o.est, cat: o.cat };
+  const o = parseQuick(el.value), b = { title: o.title, to: o.to.length ? o.to : [S.me], due: o.due, pri: o.pri || 'normal', est: o.est, cat: o.cat, rep: o.rep || undefined };
   if (open) return openModal({ type: 'task', prefill: Object.assign({ details: '', needReview: false }, b) });
   if (!b.title) return toast(errMsg('need_title'), true);
   el.value = ''; qaPreview();

@@ -38,6 +38,7 @@ function taskCard(t) {
   if (t.due) meta += '<span class="m ' + (TM.overdue(t, now()) ? 'late' : '') + '">' + ic('clock').replace('<svg', '<svg width="14" height="14"') + esc(fmtDue(t.due)) + '</span>';
   if (w || t.est) meta += '<span class="m mono">' + (w ? fmtDur(w) : '0') + (t.est ? ' / ' + fmtDur(t.est * MIN) : '') + '</span>';
   if (subs.length) meta += '<span class="m mono">☑ ' + subs.filter((s) => s.done).length + '/' + subs.length + '</span>';
+  if (t.rep) meta += '<span class="m rep-m" title="' + esc(repText(t.rep)) + '">' + ic('repeat').replace('<svg', '<svg width="14" height="14"') + esc(repText(t.rep)) + '</span>';
   return '<article class="tcard p-' + t.pri + (closed ? ' closed' : '') + '" data-a="open" data-id="' + t.id + '" tabindex="0">' +
     '<div class="tc-top"><span class="tid">' + t.id + '</span>' + taskPills(t) + (t.cat ? '<span class="pill">' + esc(t.cat) + '</span>' : '') + '</div>' +
     '<h4>' + esc(t.title) + '</h4><div class="tc-meta">' + meta + '</div>' +
@@ -131,15 +132,16 @@ function pageTasks() {
   let h = quickBar() + '<div class="bar-row"><div class="seg">' + seg.map((s) => '<button class="' + (f.scope === s[0] ? 'on' : '') + '" data-a="setf" data-k="scope" data-v="' + s[0] + '">' + s[1] + '<span class="c">' + counts[s[0]] + '</span></button>').join('') + '</div>' +
     '<input class="field search grow" id="tq" type="search" placeholder="' + L('دوّر برقم أو عنوان أو اسم', 'Search number, title or name') + '" value="' + esc(f.q) + '" data-input="q">' +
     (f.scope === 'all' ? '<select class="field" id="tperson" style="width:auto" data-change="person"><option value="">' + L('كل الناس', 'Everyone') + '</option>' + db.team().filter((m) => m.active).map((m) => '<option ' + (f.person === m.name ? 'selected' : '') + ' value="' + esc(m.name) + '">' + esc(pname(m.name)) + '</option>').join('') + '</select>' : '') +
-    '<div class="seg"><button class="' + (f.layout === 'board' ? 'on' : '') + '" data-a="setf" data-k="layout" data-v="board">' + L('أعمدة', 'Board') + '</button><button class="' + (f.layout === 'list' ? 'on' : '') + '" data-a="setf" data-k="layout" data-v="list">' + L('قايمة', 'List') + '</button><button class="' + (f.layout === 'cal' ? 'on' : '') + '" data-a="setf" data-k="layout" data-v="cal">' + L('تقويم', 'Calendar') + '</button></div></div>';
+    '<div class="seg"><button class="' + (f.layout === 'board' ? 'on' : '') + '" data-a="setf" data-k="layout" data-v="board">' + L('أعمدة', 'Board') + '</button><button class="' + (f.layout === 'list' ? 'on' : '') + '" data-a="setf" data-k="layout" data-v="list">' + L('قايمة', 'List') + '</button><button class="' + (f.layout === 'cal' ? 'on' : '') + '" data-a="setf" data-k="layout" data-v="cal">' + L('تقويم', 'Calendar') + '</button><button class="' + (f.layout === 'table' ? 'on' : '') + '" data-a="setf" data-k="layout" data-v="table">' + L('جدول', 'Table') + '</button></div></div>';
   const recent = now() - 7 * DAY;
   if (f.layout === 'cal') h += calView(all);
+  else if (f.layout === 'table') h += tableView(all);
   else if (f.layout === 'board') {
     h += '<div class="board">' + ['todo', 'doing', 'waiting', 'review', 'done'].map((st) => {
       let col = all.filter((t) => t.status === st && (st !== 'done' || t.doneAt > recent));
       col = st === 'done' ? col.sort((a, b) => b.doneAt - a.doneAt).slice(0, 12) : sortTasks(col);
-      return '<div class="col"><div class="col-h"><span class="pill ' + st + '">' + lbl(ST, st) + '</span>' + (st === 'done' ? '<small style="color:var(--ink3);font-weight:400">' + L('آخر 7 أيام', 'last 7 days') + '</small>' : '') + '<span class="c">' + col.length + '</span></div><div class="list">' + (col.map(taskCard).join('') || '<div class="empty" style="padding:10px;font-size:12.5px">—</div>') + '</div></div>';
-    }).join('') + '</div>';
+      return '<div class="col" data-st="' + st + '"><div class="col-h"><span class="pill ' + st + '">' + lbl(ST, st) + '</span>' + (st === 'done' ? '<small style="color:var(--ink3);font-weight:400">' + L('آخر 7 أيام', 'last 7 days') + '</small>' : '') + '<span class="c">' + col.length + '</span></div><div class="list">' + (col.map(taskCard).join('') || '<div class="empty" style="padding:10px;font-size:12.5px">—</div>') + '</div></div>';
+    }).join('') + '</div><p class="dnd-hint">' + L('اسحب الكارت لعمود تاني عشان تغيّر حالتها (على الموبايل: دوس مطوّل واسحب)', 'Drag a card to another column to move it (on a phone: press and hold, then drag)') + '</p>';
   } else {
     const open = sortTasks(all.filter(TM.isOpen)), closed = all.filter((t) => !TM.isOpen(t)).sort((a, b) => b.updated - a.updated);
     h += '<div class="list">' + (open.map(taskCard).join('') || emptyBox(L('مفيش تاسكات مفتوحة هنا', 'No open tasks here'))) + '</div>';

@@ -116,7 +116,7 @@ function merge(res) {
   if (res.batches) { db.data.batches = {}; res.batches.forEach((b) => db.putBatch(b)); }
   if (res.now && !DEMO) clockOffset = res.now - Date.now();
 }
-const saveDemo = () => { if (DEMO) ls.set('tm_demo_v2', db.data); };
+const saveDemo = () => { if (DEMO) ls.set('tm_demo_v3', db.data); };
 const CREATES = { taskNew: 1, noticeNew: 1, routineSave: 1, memberSave: 1, configSave: 1, lcAccountSave: 1, lcPack: 1, lcBatchNew: 1, lcBatchEdit: 1, lcAgent: 1, lcAgentsBulk: 1, lcGate: 1 };
 async function act(action, body) {
   if (DEMO) {
@@ -124,7 +124,8 @@ async function act(action, body) {
     if (!res.ok) toast(errMsg(res.error), true); else { if (res.history) S.history = res.history; saveDemo(); }
     render(); return res;
   }
-  if (!CREATES[action]) { // show it at once, then let the sheet confirm with its own clock
+  const tk = action === 'taskAct' && db.task(body.id), makesNext = tk && tk.rep && !tk.repNext && (body.act === 'done' || body.act === 'skip');
+  if (!CREATES[action] && !makesNext) { // show it at once, then let the sheet confirm with its own clock (a repeating task's next copy waits for the sheet's number)
     const local = core.run(me(), action, body);
     if (!local.ok) { toast(errMsg(local.error), true); return local; }
     render();
@@ -154,6 +155,7 @@ async function sync(full) {
   S.me = res.me; S.day = res.day; S.since = res.now - 5000; S.ready = true;
   const fresh = pendingForMe().filter((x) => before.indexOf(x) < 0);
   if (fresh.length && !full) ping(fresh);
+  if (!full) bellCheck();
 }
 function ping(ids) {
   const first = db.task(ids[0]) || db.notice(ids[0]);
@@ -225,7 +227,9 @@ function seedDemo() {
   T({ title: 'الاتصال بـ 6 عملاء لم يحضروا الاستشارة المجانية', by: 'Karim Adel', to: 'Laila Hany', cat: 'Client', pri: 'high', due: dueAt('15:30'), est: 30, created: ago(48), log: [] });
   T({ title: 'إرسال قائمة أرقام الواتساب المتوقفة لـ IT', by: 'Rana Khaled', to: 'Omar Sami', cat: 'System / IT', pri: 'high', due: dueAt('14:00'), est: 15, created: ago(75), log: [] });
   T({ title: 'تحديث سكريبت الترحيب بعد تغيير اسم المركز', by: 'Omar Sami', to: 'Dina Magdy', cat: 'Quality', pri: 'normal', due: dueAt('12:00', 1), est: 90, created: ago(300), seenAt: ago(290), ackAt: ago(290), log: [{ at: ago(290), by: 'Dina Magdy', a: 'ack' }] });
-  T({ title: 'مراجعة جدول الشيفتات للأسبوع الجاي', by: 'Omar Sami', to: 'Omar Sami', cat: 'Admin', pri: 'normal', due: dueAt('18:00'), est: 30, created: ago(400), seenAt: ago(400), ackAt: ago(400) });
+  T({ title: 'مراجعة جدول الشيفتات للأسبوع الجاي', by: 'Omar Sami', to: 'Omar Sami', cat: 'Admin', pri: 'normal', due: dueAt('18:00'), est: 30, created: ago(400), seenAt: ago(400), ackAt: ago(400), rep: { f: 'week', days: [TM.weekday(today)], n: 1 }, repFrom: today });
+  T({ title: 'إرسال تقرير الجودة الأسبوعي لحسين', by: 'Omar Sami', to: 'Dina Magdy', cat: 'Reports', pri: 'high', due: dueAt('16:00'), est: 45, created: ago(500), seenAt: ago(490), ackAt: ago(488), rep: { f: 'wd' }, repFrom: today,
+    log: [{ at: ago(488), by: 'Dina Magdy', a: 'ack' }, { at: ago(30), by: 'Dina Magdy', a: 'comment', d: { text: 'الأرقام جاهزة، محتاجة رأيك في جزء الكاليبريشن يا @عمر سامي', at: ['Omar Sami'] } }] });
   T({ title: 'تصحيح 3 ليدز متسجلة بمرحلة غلط في Odoo', by: 'Dina Magdy', to: 'Habiba Tarek', cat: 'Quality', pri: 'normal', due: ago(300), est: 20, created: ago(28 * 60), seenAt: ago(27 * 60), log: [{ at: ago(27 * 60), by: 'Habiba Tarek', a: 'seen' }] });
   T({ title: 'تقرير أداء أكتوبر للعميل', by: 'Omar Sami', to: 'Rana Khaled', cat: 'Reports', pri: 'high', due: ago(20 * 60), est: 120, created: ago(3 * 1440), seenAt: ago(3 * 1440 - 20), ackAt: ago(3 * 1440 - 20), startedAt: ago(2 * 1440), status: 'review', doneAt: ago(21 * 60), work: 150 * MIN, needReview: true,
     log: [{ at: ago(3 * 1440 - 20), by: 'Rana Khaled', a: 'ack' }, { at: ago(2 * 1440), by: 'Rana Khaled', a: 'start' }, { at: ago(21 * 60), by: 'Rana Khaled', a: 'done', d: { note: 'التقرير على الدرايف' } }] });
@@ -246,7 +250,7 @@ function seedDemo() {
   void today;
 }
 function loadDemo() {
-  const saved = ls.get('tm_demo_v2', null);
+  const saved = ls.get('tm_demo_v3', null);
   if (saved && saved.team && saved.team.length) { db = TM.memdb(saved); core = TM.make(db, env); }
   else { db = TM.memdb(); core = TM.make(db, env); seedDemo(); saveDemo(); }
   if (!person(S.demoAs)) S.demoAs = db.team()[0].name;
