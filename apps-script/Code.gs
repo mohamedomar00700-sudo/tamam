@@ -231,10 +231,15 @@ function sendNow_(db, mail) {
     if (m.kind === 'assign') {
       if (cfg.mailAssign === 'none' || (cfg.mailAssign === 'high' && t.pri !== 'high' && t.pri !== 'urgent')) return;
       send_(emailOf_(db, t.to), (t.pri === 'urgent' ? 'URGENT task: ' : 'New task: ') + t.title, m.extra.handoff ? 'A task was handed over to you' : 'New task',
-        '<p style="margin:0 0 10px"><b>' + esc_(m.extra.handoff ? m.extra.handoff : t.by) + '</b> ' + (m.extra.handoff ? 'handed this task over to you' : 'gave you a task') + ':</p><p style="margin:0 0 10px;font-size:17px;font-weight:700">' + esc_(t.title) + '</p>' +
+        '<p style="margin:0 0 10px"><b>' + esc_(m.extra.handoff ? m.extra.handoff : t.by) + '</b> ' + (m.extra.handoff ? 'handed this task over to you' : m.extra.repeat ? 'has a repeating task for you, the next one is' : 'gave you a task') + ':</p><p style="margin:0 0 10px;font-size:17px;font-weight:700">' + esc_(t.title) + '</p>' +
         '<p style="margin:0;color:#46566c">' + t.id + ' · Due: ' + when_(t.due) + (t.est ? ' · Expected: ' + t.est + ' min' : '') + ' · Priority: ' + t.pri + '</p><p style="margin:12px 0 0">Open Tamam and press <b>Got it</b> so the time you received it is on the record.</p>', link);
     } else if (m.kind === 'done' && t.status === 'review') {
       send_(emailOf_(db, t.by), 'Waiting for your approval: ' + t.title, 'Waiting for your approval', '<p style="margin:0"><b>' + esc_(t.to) + '</b> finished <b>' + esc_(t.title) + '</b> (' + t.id + '). It closes when you approve it.</p>', link);
+    } else if (m.kind === 'mention') {
+      (m.extra.to || []).forEach(function (name) {
+        send_(emailOf_(db, name), m.extra.by + ' mentioned you: ' + t.title, 'You were mentioned',
+          '<p style="margin:0 0 10px"><b>' + esc_(m.extra.by) + '</b> mentioned you on <b>' + esc_(t.title) + '</b> (' + t.id + '):</p><p style="margin:0;padding:10px 12px;border-inline-start:3px solid #1c4e92;background:#f6f8fb">' + esc_(m.extra.text) + '</p>', link);
+      });
     } else if (m.kind === 'return') {
       send_(emailOf_(db, t.to), 'Sent back: ' + t.title, 'A task was sent back to you', '<p style="margin:0"><b>' + esc_(t.title) + '</b> (' + t.id + ') was sent back. Open it to read what is missing.</p>', link);
     }
@@ -383,6 +388,39 @@ var TM = (function () {
     }).sort(function (a, b) { return (a.time || '99') < (b.time || '99') ? -1 : (a.time || '99') > (b.time || '99') ? 1 : (a.created - b.created); });
   }
 
+  // ---------- repeating tasks ----------
+  // rep = { f: 'wd' } every working day | { f: 'week', days: [0..6], n: 1|2 } | { f: 'month', md: 1..31 or -1 (last day) }
+  //     | { f: 'mnth', k: 1..4 or -1 (last), wd: 0..6 } e.g. the first Sunday of the month.
+  function cleanRep(r) {
+    if (!r || typeof r !== 'object') return null;
+    var wd = function (x) { x = Number(x); return x >= 0 && x <= 6 && Math.round(x) === x; };
+    if (r.f === 'wd') return { f: 'wd' };
+    if (r.f === 'week') { var days = uniq([].concat(r.days || []).map(Number).filter(wd).map(function (x) { return x + 1; })).map(function (x) { return x - 1; }).sort(); return days.length ? { f: 'week', days: days, n: Number(r.n) === 2 ? 2 : 1 } : null; }
+    if (r.f === 'month') { var md = Number(r.md); return (md >= 1 && md <= 31) || md === -1 ? { f: 'month', md: Math.round(md) } : null; }
+    if (r.f === 'mnth') { var k = Number(r.k); return ((k >= 1 && k <= 4) || k === -1) && wd(r.wd) ? { f: 'mnth', k: Math.round(k), wd: Number(r.wd) } : null; }
+    return null;
+  }
+  function dim(y, m) { return new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); }
+  function repHit(rep, day, weekend, from) {
+    var d = new Date(day + 'T00:00:00Z'), w = d.getUTCDay(), y = d.getUTCFullYear(), m = d.getUTCMonth(), dd = d.getUTCDate(), last = dim(y, m);
+    if (rep.f === 'wd') return (weekend || [5, 6]).indexOf(w) < 0;
+    if (rep.f === 'week') {
+      if (rep.days.indexOf(w) < 0) return false;
+      if (rep.n !== 2 || !from) return true;
+      var wk = function (x) { return Math.floor((Date.parse(x + 'T00:00:00Z') / 864e5 + 4) / 7); }; // weeks since 1970 (Thursday based)
+      return (wk(day) - wk(from)) % 2 === 0;
+    }
+    if (rep.f === 'month') return rep.md === -1 ? dd === last : dd === Math.min(rep.md, last);
+    if (rep.f === 'mnth') { if (w !== rep.wd) return false; return rep.k === -1 ? dd + 7 > last : Math.ceil(dd / 7) === rep.k; }
+    return false;
+  }
+  // The next day the task falls on: after the last one and never before today (missed ones are not piled up).
+  function repNext(rep, lastDay, today, weekend, from) {
+    var d = lastDay && lastDay >= today ? lastDay : addDays(today, -1);
+    for (var i = 0; i < 800; i++) { d = addDays(d, 1); if (repHit(rep, d, weekend, from)) return d; }
+    return '';
+  }
+
   // A plain in-memory database (the browser's copy, the demo, and the tests).
   function memdb(d) {
     d = d || {};
@@ -479,6 +517,7 @@ var TM = (function () {
           var tos = uniq([].concat(b.to || me.name)); if (!tos.length) tos = [me.name];
           tos.forEach(activeMember);
           var grp = tos.length > 1 ? 'G' + now : '';
+          var rep = cleanRep(b.rep);
           tos.forEach(function (to) {
             var x = {
               id: db.nextId('T'), title: title, details: str(b.details, 4000), by: me.name, to: to,
@@ -488,6 +527,7 @@ var TM = (function () {
               subs: [], log: [], ppl: uniq([me.name, to]),
             };
             if (grp) x.grp = grp;
+            if (rep) { x.rep = rep; x.series = x.id; if (!x.due) x.due = atTime(repNext(rep, '', env.day(now), cfg().weekend, env.day(now)), '17:00'); x.repFrom = env.day(x.due); }
             if (to === me.name) x.seenAt = x.ackAt = now;
             [].concat(b.subs || []).slice(0, 30).forEach(function (s, k) { s = str(s, 200); if (s) x.subs.push({ id: 's' + (k + 1), t: s, done: false }); });
             ev(x, me.name, 'create', { to: to, due: x.due || undefined, est: x.est || undefined });
@@ -511,13 +551,24 @@ var TM = (function () {
             set('title', str(p.title, 200)); set('details', str(p.details, 4000)); set('cat', str(p.cat, 40));
             set('pri', PRI[p.pri] ? p.pri : t.pri); set('due', num(p.due)); set('est', num(p.est));
             set('needReview', !!p.needReview);
+            if (p.rep !== undefined) { var nr = cleanRep(p.rep); if (JSON.stringify(nr) !== JSON.stringify(t.rep || null)) { ch.rep = { from: t.rep || null, to: nr }; if (nr) { t.rep = nr; t.series = t.series || t.id; t.repFrom = t.repFrom || env.day(t.due || now); } else delete t.rep; } }
             if (ch.details) ch.details = { changed: true };
             if (Object.keys(ch).length) { ev(t, me.name, 'edit', ch); touchT(t); if (ch.due && !isTo) notify('due', t); }
             return out;
           }
 
           var act = b.act, note = str(b.note, 1000);
-          if (act === 'comment') { if (!note) fail('need_note'); ev(t, me.name, 'comment', { text: note }); touchT(t); notify('comment', t, { by: me.name }); return out; }
+          if (act === 'comment') {
+            if (!note) fail('need_note');
+            var low = note.toLowerCase(), tagged = db.team().filter(function (m) {
+              if (!m.active || m.name === me.name) return false;
+              return [m.name, m.ar].some(function (k) { return k && low.indexOf('@' + String(k).toLowerCase()) >= 0; });
+            }).map(function (m) { return m.name; });
+            var cd = { text: note }; if (tagged.length) { cd.at = tagged; t.ppl = uniq((t.ppl || []).concat(tagged)); }
+            ev(t, me.name, 'comment', cd); touchT(t); notify('comment', t, { by: me.name });
+            if (tagged.length) notify('mention', t, { by: me.name, to: tagged, text: note });
+            return out;
+          }
           if (act === 'seen') { if (isTo && !t.seenAt) { t.seenAt = now; ev(t, me.name, 'seen'); touchT(t); } return out; }
           if (act === 'reopen') {
             if (isOpen(t) && t.status !== 'review') fail('bad_state');
@@ -565,7 +616,7 @@ var TM = (function () {
             t.doneAt = now; t.waitOn = '';
             t.status = t.needReview && !isBy ? 'review' : 'done';
             ev(t, me.name, 'done', { note: note || undefined, late: t.due && now > t.due ? true : undefined });
-            touchT(t); if (!isBy) notify('done', t); return out;
+            touchT(t); if (!isBy) notify('done', t); repeatNext(t, me, touchT); return out;
           }
           if (act === 'approve' || act === 'return') {
             if (t.status !== 'review') fail('bad_state');
@@ -573,6 +624,19 @@ var TM = (function () {
             if (act === 'approve') { t.status = 'done'; ev(t, me.name, 'approve', note ? { note: note } : null); }
             else { if (!note) fail('need_note'); t.status = 'doing'; t.doneAt = 0; t.returns = (t.returns || 0) + 1; ev(t, me.name, 'return', { note: note }); notify('return', t); }
             touchT(t); return out;
+          }
+          if (act === 'skip') { // a repeating task that will not happen this time: close it with a reason, the next one is made
+            if (!(isTo || isBy || L)) fail('not_allowed');
+            if (!t.rep) fail('bad_state');
+            if (!note) fail('need_note');
+            stopRun(t, now); stopWait(t, now); t.status = 'cancelled'; t.skipped = true;
+            ev(t, me.name, 'skip', { note: note }); touchT(t); repeatNext(t, me, touchT); return out;
+          }
+          if (act === 'todo') { // dragged back to "To do": the timer and the waiting stop, nothing else changes
+            if (!(isTo || L)) fail('not_allowed');
+            if (t.status === 'review' || t.status === 'todo') fail('bad_state');
+            stopRun(t, now); stopWait(t, now); t.status = 'todo'; t.waitOn = '';
+            ev(t, me.name, 'backTodo'); touchT(t); return out;
           }
           if (act === 'cancel') {
             if (!(isBy || L)) fail('not_allowed');
@@ -711,6 +775,27 @@ var TM = (function () {
         if (e && e.tm) return { ok: false, error: e.tm };
         throw e;
       }
+    }
+
+    // ---------- repeating tasks: when one is done (or skipped) the next copy is made once ----------
+    function repeatNext(t, me, touchT) {
+      if (!t.rep || t.repNext) return;
+      var to = member(t.to) && member(t.to).active ? t.to : t.by;
+      if (!member(to) || !member(to).active) return;
+      var now = env.now(), lastDay = t.due ? env.day(t.due) : env.day(now), hm = t.due ? env.hm(t.due) : '17:00';
+      var day = repNext(t.rep, lastDay, env.day(now), cfg().weekend, t.repFrom || lastDay); if (!day) return;
+      var x = {
+        id: db.nextId('T'), title: t.title, details: t.details, by: t.by, to: to, cat: t.cat, pri: t.pri, due: atTime(day, hm), est: t.est,
+        status: 'todo', needReview: t.needReview && to !== t.by, created: now, updated: now,
+        seenAt: 0, ackAt: 0, startedAt: 0, doneAt: 0, work: 0, runSince: 0, waitMs: 0, waitSince: 0, waitOn: '',
+        subs: (t.subs || []).map(function (s, k) { return { id: 's' + (k + 1), t: s.t, done: false }; }), log: [], ppl: uniq([t.by, to]),
+        rep: t.rep, series: t.series || t.id, repFrom: t.repFrom || lastDay, prev: t.id,
+      };
+      if (to === t.by) x.seenAt = x.ackAt = now;
+      ev(x, 'system', 'repeat', { from: t.id, to: to, due: x.due });
+      t.repNext = x.id; ev(t, 'system', 'repeatNext', { id: x.id, due: x.due });
+      touchT(x); touchT(t);
+      if (to !== t.by) notify('assign', x, { repeat: true });
     }
 
     // ---------- agent lifecycle (accounts, batches, and the SOP steps they generate) ----------
@@ -1009,6 +1094,6 @@ var TM = (function () {
     return { week: wk, rows: rows, champs: champs, team: team, pts: PTS, on: cfg.gamify !== false, mode: cfg.boardMode };
   }
 
-  return { LC_ROLE: LC_ROLE, LC_STAGES: LC_STAGES, LC_STEPS: LC_STEPS, LC_EVENTS: LC_EVENTS, LC_STATUS: LC_STATUS, league: league, weekOf: weekOf, addDays: addDays, PTS: PTS, make: make, memdb: memdb, breakdown: breakdown, routinesFor: routinesFor, overdue: overdue, isOpen: isOpen, isLead: isLead, weekday: weekday, DEFAULT_CFG: DEFAULT_CFG };
+  return { cleanRep: cleanRep, repNext: repNext, repHit: repHit, LC_ROLE: LC_ROLE, LC_STAGES: LC_STAGES, LC_STEPS: LC_STEPS, LC_EVENTS: LC_EVENTS, LC_STATUS: LC_STATUS, league: league, weekOf: weekOf, addDays: addDays, PTS: PTS, make: make, memdb: memdb, breakdown: breakdown, routinesFor: routinesFor, overdue: overdue, isOpen: isOpen, isLead: isLead, weekday: weekday, DEFAULT_CFG: DEFAULT_CFG };
 })();
 if (typeof module !== 'undefined') module.exports = TM;

@@ -231,10 +231,15 @@ function sendNow_(db, mail) {
     if (m.kind === 'assign') {
       if (cfg.mailAssign === 'none' || (cfg.mailAssign === 'high' && t.pri !== 'high' && t.pri !== 'urgent')) return;
       send_(emailOf_(db, t.to), (t.pri === 'urgent' ? 'URGENT task: ' : 'New task: ') + t.title, m.extra.handoff ? 'A task was handed over to you' : 'New task',
-        '<p style="margin:0 0 10px"><b>' + esc_(m.extra.handoff ? m.extra.handoff : t.by) + '</b> ' + (m.extra.handoff ? 'handed this task over to you' : 'gave you a task') + ':</p><p style="margin:0 0 10px;font-size:17px;font-weight:700">' + esc_(t.title) + '</p>' +
+        '<p style="margin:0 0 10px"><b>' + esc_(m.extra.handoff ? m.extra.handoff : t.by) + '</b> ' + (m.extra.handoff ? 'handed this task over to you' : m.extra.repeat ? 'has a repeating task for you, the next one is' : 'gave you a task') + ':</p><p style="margin:0 0 10px;font-size:17px;font-weight:700">' + esc_(t.title) + '</p>' +
         '<p style="margin:0;color:#46566c">' + t.id + ' · Due: ' + when_(t.due) + (t.est ? ' · Expected: ' + t.est + ' min' : '') + ' · Priority: ' + t.pri + '</p><p style="margin:12px 0 0">Open Tamam and press <b>Got it</b> so the time you received it is on the record.</p>', link);
     } else if (m.kind === 'done' && t.status === 'review') {
       send_(emailOf_(db, t.by), 'Waiting for your approval: ' + t.title, 'Waiting for your approval', '<p style="margin:0"><b>' + esc_(t.to) + '</b> finished <b>' + esc_(t.title) + '</b> (' + t.id + '). It closes when you approve it.</p>', link);
+    } else if (m.kind === 'mention') {
+      (m.extra.to || []).forEach(function (name) {
+        send_(emailOf_(db, name), m.extra.by + ' mentioned you: ' + t.title, 'You were mentioned',
+          '<p style="margin:0 0 10px"><b>' + esc_(m.extra.by) + '</b> mentioned you on <b>' + esc_(t.title) + '</b> (' + t.id + '):</p><p style="margin:0;padding:10px 12px;border-inline-start:3px solid #1c4e92;background:#f6f8fb">' + esc_(m.extra.text) + '</p>', link);
+      });
     } else if (m.kind === 'return') {
       send_(emailOf_(db, t.to), 'Sent back: ' + t.title, 'A task was sent back to you', '<p style="margin:0"><b>' + esc_(t.title) + '</b> (' + t.id + ') was sent back. Open it to read what is missing.</p>', link);
     }

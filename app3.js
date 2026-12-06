@@ -43,7 +43,7 @@ function render(opt) {
   const run = db.tasks().find((t) => t.to === S.me && t.runSince);
   $('#top').innerHTML = '<h1>' + (S.view === 'today' ? L('أهلاً يا ', 'Hello, ') + esc(pname(S.me).split(' ')[0]) : navLabel(S.view)) + '<span class="sub">' + esc(fmtDate(now(), true)) + '</span></h1><span class="busy" id="busy" ' + (S.busy ? '' : 'hidden') + '></span>' +
     (run ? '<button class="timer-pill" data-a="open" data-id="' + run.id + '">' + ic('clock').replace('<svg', '<svg width="16" height="16"') + live(run) + '<span>' + esc(run.title) + '</span></button>' : '') +
-    '<button class="btn icon-btn" data-a="palette" title="Ctrl+K" aria-label="' + L('بحث', 'Search') + '">' + ic('search') + '</button><button class="btn pri new-btn" data-a="newTask">' + ic('plus') + L('تاسك جديدة', 'New task') + '</button>';
+    bellBtn() + '<button class="btn icon-btn" data-a="palette" title="Ctrl+K" aria-label="' + L('بحث', 'Search') + '">' + ic('search') + '</button><button class="btn pri new-btn" data-a="newTask">' + ic('plus') + L('تاسك جديدة', 'New task') + '</button>';
   $('#demo').innerHTML = DEMO ? '<div class="demo-bar"><b>' + L('نسخة تجريبية بأسماء مش حقيقية.', 'Demo with made-up names.') + '</b><label for="demoAs">' + L('شوفها بعين:', 'See it as:') + '</label><select id="demoAs" data-change="demoAs">' + db.team().filter((x) => x.active).map((x) => '<option value="' + esc(x.name) + '" ' + (x.name === S.me ? 'selected' : '') + '>' + esc(pname(x.name)) + ' · ' + esc(x.group) + '</option>').join('') + '</select></div>' : '';
   const typing = opt.soft && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && $('#view').contains(document.activeElement) && !document.activeElement.dataset.input;
   if (!typing) { swap($('#view'), PAGES[S.view](), opt.fresh); if ($('#qa') && $('#qa').value) qaPreview(); }
@@ -62,7 +62,7 @@ function seenNotices() { // mark as seen what is on screen for me (once)
 }
 
 // ---------- the task sheet ----------
-const LOGK = { ack: 'ok', done: 'ok', approve: 'ok', subDone: 'ok', start: 'acc', resume: 'acc', handoff: 'acc', create: 'acc', wait: 'wait', return: 'warn', time: 'warn', autostop: 'warn', edit: 'warn', autopause: 'warn', cancel: 'bad' };
+const LOGK = { repeat: 'acc', skip: 'warn', backTodo: 'wait', ack: 'ok', done: 'ok', approve: 'ok', subDone: 'ok', start: 'acc', resume: 'acc', handoff: 'acc', create: 'acc', wait: 'wait', return: 'warn', time: 'warn', autostop: 'warn', edit: 'warn', autopause: 'warn', cancel: 'bad' };
 function logLine(e) {
   const d = e.d || {}, q = (s) => (s ? '<span class="q">' + esc(s) + '</span>' : '');
   switch (e.a) {
@@ -81,13 +81,18 @@ function logLine(e) {
     case 'reopen': return L('فتحها تاني', 'reopened it') + q(d.note);
     case 'cancel': return L('لغاها', 'cancelled it') + q(d.note);
     case 'handoff': return L('حوّلها من ', 'handed it from ') + '<b>' + esc(short(d.from)) + '</b>' + L(' لـ ', ' to ') + '<b>' + esc(short(d.to)) + '</b>' + q(d.note);
-    case 'comment': return L('كتب', 'wrote') + q(d.text);
+    case 'comment': return L('كتب', 'wrote') + '<span class="q">' + mentionHtml(d.text, d.at) + '</span>';
+    case 'repeat': return L('اتعملت لوحدها (تاسك متكررة) بعد ', 'made by itself (repeating task) after ') + esc(d.from || '');
+    case 'repeatNext': return L('النسخة الجاية اتعملت: ', 'the next one was made: ') + esc(d.id) + (d.due ? ' · ' + esc(fmtStamp(d.due)) : '');
+    case 'skip': return L('اتخطاها المرة دي', 'skipped this one') + q(d.note);
+    case 'backTodo': return L('رجّعها لجديدة', 'moved it back to To do');
     case 'subDone': return L('خلّص بند: ', 'ticked: ') + esc(d.text);
     case 'subUndo': return L('شال علامة بند: ', 'unticked: ') + esc(d.text);
     case 'subAdd': return L('ضاف بند: ', 'added a step: ') + esc(d.text);
     case 'time': return L('عدّل وقت الشغل من ', 'changed the worked time from ') + d.from + L(' لـ ', ' to ') + d.to + L(' دقيقة', ' min') + q(d.note);
     case 'edit': return L('عدّل: ', 'edited: ') + Object.keys(d).map((k) => {
-      const nm = { title: L('العنوان', 'title'), details: L('التفاصيل', 'details'), cat: L('النوع', 'type'), pri: L('الأولوية', 'priority'), due: L('الميعاد', 'due time'), est: L('الوقت المتوقع', 'expected time'), needReview: L('الاعتماد', 'approval') }[k] || k;
+      const nm = { title: L('العنوان', 'title'), details: L('التفاصيل', 'details'), cat: L('النوع', 'type'), pri: L('الأولوية', 'priority'), due: L('الميعاد', 'due time'), est: L('الوقت المتوقع', 'expected time'), needReview: L('الاعتماد', 'approval'), rep: L('التكرار', 'repeat') }[k] || k;
+      if (k === 'rep') return '<b>' + nm + '</b> ' + (d[k].to ? esc(repText(d[k].to)) : L('وقف', 'stopped'));
       if (k === 'due') return '<b>' + nm + '</b> ' + (d[k].from ? esc(fmtStamp(d[k].from)) : '—') + ' ← ' + (d[k].to ? esc(fmtStamp(d[k].to)) : '—');
       if (k === 'est') return '<b>' + nm + '</b> ' + (d[k].from || 0) + ' ← ' + (d[k].to || 0) + L(' د', ' min');
       if (k === 'pri') return '<b>' + nm + '</b> ' + lbl(PR, d[k].from) + ' ← ' + lbl(PR, d[k].to);
@@ -117,7 +122,7 @@ function renderDrawer(opt) {
   const kv = (k, v) => '<div><small>' + k + '</small><b>' + v + '</b></div>';
   const html = '<div class="sheet" role="dialog" aria-label="' + esc(t.title) + '"><div class="sheet-top"><button class="btn icon-btn" data-a="closeDrawer" aria-label="' + L('اقفل', 'Close') + '">' + ic('x') + '</button><span class="tid">' + t.id + '</span><div class="tc-top grow">' + taskPills(t) + '</div></div>' +
     '<h2>' + esc(t.title) + '</h2>' + (t.details ? '<p style="margin:0 0 6px;color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere">' + esc(t.details) + '</p>' : '') +
-    '<div class="actbar">' + acts + '</div>' + lcDrawerBlock(t) +
+    '<div class="actbar">' + acts + '</div>' + repDrawer(t, mine, by, Ld) + lcDrawerBlock(t) +
     '<div class="kv sec">' + kv(L('المسؤول', 'Owner'), esc(pname(t.to))) + kv(L('اللي طلبها', 'Asked by'), esc(pname(t.by))) + kv(L('الميعاد', 'Due'), t.due ? esc(fmtDue(t.due)) : '—') + kv(L('الوقت المتوقع', 'Expected time'), t.est ? fmtDur(t.est * MIN) : '—') + kv(L('النوع', 'Type'), esc(t.cat || '—')) + kv(L('اتعملت', 'Created'), esc(fmtStamp(t.created))) + '</div>' +
     '<div class="card sec"><div class="sec-h"><h2>' + L('الوقت راح فين', 'Where the time went') + '</h2><span class="end mono">' + fmtDur(b.total) + '</span></div><div class="where">' + seg('ack', b.toAck) + seg('work', b.work) + seg('wait', b.wait) + seg('idle', b.idle) + '</div>' +
     '<div class="legend"><span><i class="w-ack"></i>' + L('قبل تأكيد الاستلام ', 'Before confirming ') + '<b>' + fmtDur(b.toAck) + '</b></span><span><i class="w-work"></i>' + L('شغل فعلي ', 'Actual work ') + '<b>' + (t.runSince ? live(t) : fmtDur(b.work)) + '</b>' + (t.est ? ' / ' + fmtDur(t.est * MIN) : '') + '</span><span><i class="w-wait"></i>' + L('مستني حد ', 'Waiting on someone ') + '<b>' + fmtDur(b.wait) + '</b></span><span><i class="w-idle"></i>' + L('واقفة ', 'Idle ') + '<b>' + fmtDur(b.idle) + '</b></span></div>' +
@@ -151,6 +156,7 @@ function renderModal() {
       '<div class="fgrp"><label class="lb">' + L('النوع', 'Type') + '</label>' + chipset('t-cat', cfg.cats.map((c) => [c, c]), v.cat) + '</div>' +
       '<div class="fgrp"><label class="lb" for="t-details">' + L('تفاصيل (اختياري)', 'Details (optional)') + '</label><textarea class="field" id="t-details" maxlength="4000">' + esc(v.details) + '</textarea></div>' +
       (t ? '' : '<div class="fgrp"><label class="lb" for="t-subs">' + L('خطوات (كل خطوة في سطر، اختياري)', 'Steps (one per line, optional)') + '</label><textarea class="field" id="t-subs" style="min-height:52px"></textarea></div>') +
+      repFields(v) +
       '<div class="fgrp"><label style="display:flex;gap:9px;align-items:center"><input type="checkbox" id="t-review" ' + (v.needReview ? 'checked' : '') + ' style="width:18px;height:18px"> ' + L('متتقفلش غير لما أعتمدها أنا', 'It only closes after I approve it') + '</label></div>' + foot(t ? L('احفظ', 'Save') : L('ادّيها', 'Give it')) + '</form>';
   } else if (m.type === 'prompt') {
     h = '<form class="modal" data-form="prompt"><h3>' + m.title + '</h3>' +
@@ -187,6 +193,7 @@ const PROMPTS = {
   cancel: () => ({ title: L('إلغاء التاسك', 'Cancel the task'), label: L('سبب الإلغاء', 'Why is it cancelled') }),
   return: () => ({ title: L('رجّعها', 'Send it back'), label: L('ناقص إيه', 'What is missing') }),
   handoff: () => ({ title: L('حوّلها لحد تاني', 'Hand it over'), label: L('ليه، وإيه اللي اتعمل لحد دلوقتي', 'Why, and what has been done so far'), people: true }),
+  skip: () => ({ title: L('اتخطى المرة دي', 'Skip this one'), label: L('ليه مش هتتعمل المرة دي؟ (النسخة الجاية هتتعمل لوحدها)', 'Why is it not happening this time? (the next one is made by itself)'), ok: L('اتخطاها', 'Skip it') }),
   time: (t) => ({ title: L('تعديل وقت الشغل', 'Correct the worked time'), label: L('سبب التعديل', 'Reason for the change'), min: Math.round(workMs(t) / MIN) }),
 };
 
@@ -229,17 +236,20 @@ const DO = {
   theme() { const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; ls.set('tm_theme', r.dataset.theme); },
   notif() { try { Notification.requestPermission().then(() => render()); } catch (e) {} },
   signout() { signOut(); },
-  resetDemo() { ls.del('tm_demo_v2'); loadDemo(); lcSeedDemo(); S.history = null; S.historyKey = ''; toast(L('رجعت البيانات التجريبية', 'Demo data was reset')); render({ fresh: true }); },
+  resetDemo() { ls.del('tm_demo_v3'); loadDemo(); lcSeedDemo(); S.history = null; S.historyKey = ''; toast(L('رجعت البيانات التجريبية', 'Demo data was reset')); render({ fresh: true }); },
   loginBack() { S.login = { step: 1, email: S.login ? S.login.email : '' }; render(); },
   excel,
 };
-Object.assign(DO, EXTRA_DO, LC_DO);
+Object.assign(DO, EXTRA_DO, LC_DO, PRO_DO);
 const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
 const FORMS = {
   async task(f) {
     const due = val('t-due') ? wallToMs(val('t-due')) : 0;
     const base = { title: val('t-title'), details: val('t-details'), due, pri: picked('t-pri')[0] || 'normal', est: Number(picked('t-est')[0]) || 0, cat: picked('t-cat')[0] || '', needReview: $('#t-review').checked };
     if (!base.title) return toast(errMsg('need_title'), true);
+    const rep = repFromForm();
+    if (val('t-rep') === 'week' && !rep) return toast(L('اختار يوم واحد على الأقل للتكرار', 'Pick at least one day to repeat on'), true);
+    if (f.dataset.id) base.rep = rep; else if (rep) base.rep = rep;
     let res;
     if (f.dataset.id) res = await act('taskEdit', { id: f.dataset.id, patch: base });
     else { const to = picked('t-to'); if (!to.length) return toast(errMsg('bad_person'), true); res = await act('taskNew', Object.assign(base, { to, subs: val('t-subs').split('\n'), noticeId: f.dataset.notice || undefined })); }
