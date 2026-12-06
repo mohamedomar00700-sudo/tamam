@@ -57,3 +57,8 @@
 - **صندوق الوارد** (صفحة "خطتي"): اكتب أي فكرة وادوس Enter. بتفضل عندك بس (مش بتظهر في التاسكات ولا الأرقام) لحد ما تدوس "رتّبها" وتختار مين وإمتى والأولوية والتكرار، أو تمسحها.
 - **مخطط اليوم**: اسحب تاسكاتك على ساعات اليوم (من ساعة بداية الشغل لآخره في الإعدادات)، أو اختار الساعة من جنب التاسك. حجم الكارت على قد الوقت المتوقع، وخط أحمر للساعة دلوقتي، وتقدر تخطط لبكرة. الخطة ملاحظة خاصة بيك ومش بتتسجل في سجل التاسك.
 - **ملخص اللوحة** (لليدرز، فوق صفحة اللوحة): ماشي / مستني حد / مستني اعتماد / متأخر في شريط واحد، وجمل قصيرة بأهم حاجة (مين عليه متأخر أكتر، أطول حاجة مستنية)، و**ضغط الشغل**: الوقت المتوقع الباقي لكل واحد خلال 7 أيام من 6 ساعات شغل في اليوم، مع اقتراح تحوّل من مين لمين.
+
+## Look (Tech Source theme)
+- `theme.css` (after `style.css`) carries the Tech Source colours: navy #001C54, deep blue #0B3F74, blue #1268B3, sky #2484C6, orange #FF6B1A.
+- `gfx.js` (loaded last) draws the 3D-style graphics in SVG: Mint the tea glass, the stone pyramid, the league trophy, page emblems, stat icons and the sign-in screen. It only changes how things are drawn.
+- `assets/` holds the Tech Source logo (white for dark panels, navy mark for the phone top bar).
