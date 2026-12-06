@@ -114,10 +114,11 @@ function merge(res) {
   if (res.config) db.setConfig(res.config);
   if (res.accounts) { db.data.accounts = {}; res.accounts.forEach((a) => db.putAccount(a)); }
   if (res.batches) { db.data.batches = {}; res.batches.forEach((b) => db.putBatch(b)); }
+  (res.kudos || []).forEach((k) => db.putKudos(k));
   if (res.now && !DEMO) clockOffset = res.now - Date.now();
 }
 const saveDemo = () => { if (DEMO) ls.set('tm_demo_v3', db.data); };
-const CREATES = { taskNew: 1, noticeNew: 1, routineSave: 1, memberSave: 1, configSave: 1, lcAccountSave: 1, lcPack: 1, lcBatchNew: 1, lcBatchEdit: 1, lcAgent: 1, lcAgentsBulk: 1, lcGate: 1 };
+const CREATES = { kudos: 1, taskNew: 1, noticeNew: 1, routineSave: 1, memberSave: 1, configSave: 1, lcAccountSave: 1, lcPack: 1, lcBatchNew: 1, lcBatchEdit: 1, lcAgent: 1, lcAgentsBulk: 1, lcGate: 1 };
 async function act(action, body) {
   if (DEMO) {
     const res = core.run(me(), action, body);
@@ -241,6 +242,10 @@ function seedDemo() {
         log: [{ at: s - 4 * MIN, by: x[0], a: 'ack' }, { at: s, by: x[0], a: 'start' }, { at: e, by: x[0], a: 'done', d: x[4] ? { late: true } : undefined }] });
     });
   const N = (o) => { const n = Object.assign({ id: 'N-' + (++d.seq), details: '', channel: 'verbal', acks: {}, seen: {} }, o); n.saidAt = n.saidAt || n.at; n.updated = n.at; d.notices[n.id] = n; };
+  const K = (id, m, by, to, note) => { d.kudos[id] = { id, at: ago(m), by, to, note }; };
+  K('K-1', 50, 'Karim Adel', 'Farida Samir', 'ساعدتني في مكالمة العميلة الزعلانة من فرع أبوظبي');
+  K('K-2', 260, 'Dina Magdy', 'Omar Sami', 'شرحلي طريقة الكاليبريشن الجديدة');
+  K('K-3', 1500, 'Laila Hany', 'Jana Sherif', 'غطّت مكاني في البريك');
   N({ at: ago(35), by: 'Karim Adel', to: ['Omar Sami'], subject: 'خط الواتساب بتاع فرع الفجيرة واقع من 12:40', details: 'بلغت IT بالتليفون وهيردوا خلال ساعة.', channel: 'call' });
   N({ at: ago(140), by: 'Omar Sami', to: ['Karim Adel', 'Rana Khaled'], subject: 'العميل طلب إيقاف عرض المساج اللمفاوي من بكرة', channel: 'meeting', acks: { 'Karim Adel': { at: ago(128), note: 'تمام هبلغ الإيجنتس' } }, seen: { 'Karim Adel': ago(130) } });
   N({ at: ago(190), by: 'Dina Magdy', to: ['Farida Samir', 'Laila Hany', 'Mariam Fouad', 'Habiba Tarek', 'Jana Sherif', 'Malak Wael'], subject: 'لازم نقول اسم المركز كامل "مركز H&P الطبي" في الترحيب', channel: 'whatsapp',

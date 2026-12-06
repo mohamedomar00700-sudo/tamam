@@ -17,6 +17,7 @@ const TABS = {
   Checks: ['Day', 'Name', 'Done', 'Skipped', 'Day off', 'Record (JSON)'],
   Record: ['At', 'Who', 'Kind', 'ID', 'Title', 'Action', 'Details'],
   Accounts: ['ID', 'Account', 'Access owner', 'Active', 'Account Pack done', 'Record (JSON)'],
+  Kudos: ['ID', 'At', 'From', 'To', 'Why', 'Task', 'Record (JSON)'],
   Batches: ['ID', 'Account', 'Batch', 'Training starts', 'Shadowing', 'Nesting', 'Certification', 'Agents', 'Gates closed', 'Record (JSON)'],
 };
 
@@ -85,6 +86,9 @@ function db_() {
     return [b.id, acc ? acc.name : b.acc, b.name, b.dates.train || '', b.dates.shadow || '', b.dates.nest || '', b.dates.cert || '',
       (b.agents || []).map(function (x) { return x.name + ' (' + x.status + ')'; }).join(', '), Object.keys(b.gates || {}).sort().join(' ')];
   });
+  const kudos = store_('Kudos', function (k) { return k.id; }, function (k) {
+    return [k.id, new Date(k.at), k.by, k.to, k.note, k.taskId || ''];
+  });
   let team = null; const logRows = [];
   function loadTeam() {
     if (team) return team;
@@ -115,6 +119,7 @@ function db_() {
     log: function (r) { logRows.push([new Date(r.at), r.who, r.kind, r.id, safe_(r.title), r.action, safe_(typeof r.details === 'string' ? r.details : JSON.stringify(r.details || ''))]); },
     accounts: accounts.all, putAccount: accounts.put,
     batches: batches.all, batch: batches.get, putBatch: batches.put,
+    kudos: kudos.all, putKudos: kudos.put,
     flush: function () { if (logRows.length) { const sh = tab_('Record'); sh.getRange(sh.getLastRow() + 1, 1, logRows.length, 7).setValues(logRows); logRows.length = 0; } },
   };
 }
@@ -351,7 +356,7 @@ var TM = (function () {
     mailAssign: 'all',   // 'all' | 'high' | 'none': email the person when a task is given to them
     mailDigest: true,    // morning email per person + end of day report for leads
     workFrom: '09:00', workTo: '22:00',
-    gamify: true, boardMode: 'all', weekStart: 6, teamGoal: 90, // league: on/off, 'all' or 'top' (top 3 + you), week starts Saturday
+    gamify: true, boardMode: 'all', weekStart: 6, teamGoal: 90, buddy: true, // league: on/off, 'all' or 'top' (top 3 + you), week starts Saturday
   };
   var OPEN = { todo: 1, doing: 1, waiting: 1, review: 1 };
   var PRI = { low: 1, normal: 1, high: 1, urgent: 1 };
@@ -426,7 +431,7 @@ var TM = (function () {
     d = d || {};
     d.team = d.team || []; d.tasks = d.tasks || {}; d.notices = d.notices || {}; d.routines = d.routines || {};
     d.checks = d.checks || {}; d.config = d.config || {}; d.seq = d.seq || 1000; d.logRows = d.logRows || [];
-    d.accounts = d.accounts || {}; d.batches = d.batches || {};
+    d.accounts = d.accounts || {}; d.batches = d.batches || {}; d.kudos = d.kudos || {};
     return {
       data: d,
       team: function () { return d.team; },
@@ -450,6 +455,8 @@ var TM = (function () {
       batches: function () { return Object.keys(d.batches).map(function (k) { return d.batches[k]; }); },
       batch: function (id) { return d.batches[id]; },
       putBatch: function (b) { d.batches[b.id] = b; },
+      kudos: function () { return Object.keys(d.kudos).map(function (k) { return d.kudos[k]; }); },
+      putKudos: function (k) { d.kudos[k.id] = k; },
     };
   }
 
@@ -501,6 +508,7 @@ var TM = (function () {
           out.checks = db.checks(today, today).filter(function (x) { return L || x.name === me.name; });
           out.team = db.team().map(function (m) { return me.role === 'owner' || m.name === me.name ? m : { name: m.name, ar: m.ar, role: m.role, group: m.group, active: m.active }; });
           if (L && db.accounts) { out.accounts = db.accounts(); out.batches = db.batches(); }
+          if (db.kudos) out.kudos = db.kudos().filter(function (k) { return since ? k.at > since : k.at > oldest; });
           out.config = c; out.me = me.name; out.day = today; out.full = !since;
           return out;
         }
@@ -742,6 +750,19 @@ var TM = (function () {
 
         if (action.indexOf('lc') === 0) return lifecycle(me, action, b, out, touchT);
 
+        if (action === 'kudos') { // "thank you, colleague": public, a few a week, never to yourself
+          if (!db.kudos) fail('bad_action');
+          var kt = activeMember(str(b.to, 120)); if (kt.name === me.name) fail('same_person');
+          var why = str(b.note, 200); if (!why) fail('need_note');
+          var wk = weekOf(env.day(now), cfg().weekStart), mineK = db.kudos().filter(function (k) { return k.by === me.name; });
+          if (mineK.filter(function (k) { var d = env.day(k.at); return d >= wk.from && d < wk.to; }).length >= KUDOS_WEEK) fail('kudos_week');
+          if (mineK.some(function (k) { return k.to === kt.name && env.day(k.at) === env.day(now); })) fail('kudos_today');
+          var kx = { id: db.nextId('K'), at: now, by: me.name, to: kt.name, note: why };
+          if (b.taskId) { t = db.task(str(b.taskId, 40)); if (t && sees(me, t)) kx.taskId = t.id; }
+          db.putKudos(kx); out.kudos = [kx];
+          db.log({ at: now, who: me.name, kind: 'kudos', id: kx.id, title: kt.name, action: 'thanks', details: why });
+          notify('kudos', kx); return out;
+        }
         if (action === 'memberSave') {
           if (me.role !== 'owner') fail('not_allowed');
           var nm = str(b.name, 120), em = str(b.email, 200).toLowerCase(); if (!nm) fail('need_title');
@@ -768,6 +789,7 @@ var TM = (function () {
           if (q.gamify !== undefined) c2.gamify = !!q.gamify;
           if (q.boardMode === 'all' || q.boardMode === 'top') c2.boardMode = q.boardMode;
           if (num(q.teamGoal)) c2.teamGoal = Math.min(100, num(q.teamGoal));
+          if (q.buddy !== undefined) c2.buddy = !!q.buddy;
           db.setConfig(c2); out.config = c2; return out;
         }
         fail('bad_action');
@@ -1011,7 +1033,8 @@ var TM = (function () {
   // ---------- the league: points, streaks and badges, worked out only from stamped facts ----------
   // Fair by design: tasks you give yourself earn nothing, nothing is ever taken away, it resets every week,
   // and people are ranked against their own group (agents with agents, leads with leads).
-  var PTS = { ack: 2, done: 5, ontime: 5, clean: 3, rtOn: 2, rtLate: 1, rtFull: 5, told: 1 };
+  var PTS = { ack: 2, done: 5, ontime: 5, clean: 3, rtOn: 2, rtLate: 1, rtFull: 5, told: 1, kudos: 3 };
+  var KUDOS_WEEK = 3, KUDOS_PAID = 5; // each person gives up to 3 thanks a week; up to 5 received ones earn points
   function addDays(day, n) { var d = new Date(day + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
   function weekOf(day, start) { var k = (weekday(day) - start + 7) % 7; var a = addDays(day, -k); return { from: a, to: addDays(a, 7) }; }
   function scoreRange(db, env, cfg, from, to) {
@@ -1040,6 +1063,7 @@ var TM = (function () {
       if (!inR(n.at)) return;
       n.to.forEach(function (p) { var a = n.acks[p]; if (a && a.at - n.at <= nudge) give(p, 'told', PTS.told); });
     });
+    if (db.kudos) { var got = {}; db.kudos().filter(function (k) { return inR(k.at); }).sort(function (a, b) { return a.at - b.at; }).forEach(function (k) { got[k.to] = (got[k.to] || 0) + 1; if (got[k.to] <= KUDOS_PAID) give(k.to, 'kudos', PTS.kudos); }); }
     var routines = db.routines();
     db.checks(from, addDays(to, -1)).forEach(function (c) {
       var m = team.filter(function (x) { return x.name === c.name; })[0]; if (!m || c.off) return;
@@ -1094,6 +1118,6 @@ var TM = (function () {
     return { week: wk, rows: rows, champs: champs, team: team, pts: PTS, on: cfg.gamify !== false, mode: cfg.boardMode };
   }
 
-  return { cleanRep: cleanRep, repNext: repNext, repHit: repHit, LC_ROLE: LC_ROLE, LC_STAGES: LC_STAGES, LC_STEPS: LC_STEPS, LC_EVENTS: LC_EVENTS, LC_STATUS: LC_STATUS, league: league, weekOf: weekOf, addDays: addDays, PTS: PTS, make: make, memdb: memdb, breakdown: breakdown, routinesFor: routinesFor, overdue: overdue, isOpen: isOpen, isLead: isLead, weekday: weekday, DEFAULT_CFG: DEFAULT_CFG };
+  return { KUDOS_WEEK: KUDOS_WEEK, cleanRep: cleanRep, repNext: repNext, repHit: repHit, LC_ROLE: LC_ROLE, LC_STAGES: LC_STAGES, LC_STEPS: LC_STEPS, LC_EVENTS: LC_EVENTS, LC_STATUS: LC_STATUS, league: league, weekOf: weekOf, addDays: addDays, PTS: PTS, make: make, memdb: memdb, breakdown: breakdown, routinesFor: routinesFor, overdue: overdue, isOpen: isOpen, isLead: isLead, weekday: weekday, DEFAULT_CFG: DEFAULT_CFG };
 })();
 if (typeof module !== 'undefined') module.exports = TM;
