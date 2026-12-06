@@ -111,7 +111,7 @@ const _pageLeagueG = pageLeague;
 pageLeague = function () { return _pageLeagueG().replace('<div class="lg-hero">', '<div class="lg-hero"><div class="lg-trophy">' + trophySvg() + '</div>'); };
 
 // ---------- stat tiles get icons ----------
-function statIcons(h, list) { let i = 0; return h.replace(/<div class="stat( [^"]*)?">/g, (m) => m + '<i class="st-ic">' + ic(list[i++ % list.length]) + '</i>'); }
+function statIcons(h, list) { let i = 0; return h.replace(/<div class="stat( [^"]*)?">/g, (m) => m + '<i class="st-ic">' + ic(list[i++ % list.length]).replace('<svg', '<svg width="24" height="24"') + '</i>'); }
 const _pageTodayG = pageToday;
 pageToday = function () { return statIcons(_pageTodayG(), ['hand', 'clock', 'cal', 'wait']); };
 const _pageBoardG = pageBoard;
@@ -126,15 +126,15 @@ render = function (opt) {
   const rail = document.querySelector('.rail');
   if (rail && !rail.querySelector('.ts-logo')) {
     const b = rail.querySelector('.brand');
-    if (b) b.insertAdjacentHTML('beforebegin', '<div class="ts-logo"><img src="' + TS_LOGO_W + '" alt="Tech Source"></div>');
+    if (b) b.insertAdjacentHTML('beforebegin', '<div class="ts-logo"><img src="' + TS_LOGO_W + '" alt="Tech Source" width="150" style="max-width:150px;height:auto"></div>');
   }
   const top = document.getElementById('top');
-  if (top && !top.querySelector('.pg-emb')) top.insertAdjacentHTML('afterbegin', '<span class="pg-emb e-' + S.view + '">' + ic(PAGE_IC[S.view] || 'check') + '</span><img class="ts-mark" src="' + TS_MARK_W + '" alt="">');
+  if (top && !top.querySelector('.pg-emb')) top.insertAdjacentHTML('afterbegin', '<span class="pg-emb e-' + S.view + '">' + ic(PAGE_IC[S.view] || 'check').replace('<svg', '<svg width="26" height="26"') + '</span><img class="ts-mark" src="' + TS_MARK_W + '" alt="" height="30" style="max-height:30px;width:auto">');
 };
 
 // ---------- sign in: brand hero next to the form ----------
 const _loginHtmlG = loginHtml;
 loginHtml = function () {
-  return _loginHtmlG().replace('<div class="login">', '<div class="login"><div class="login-hero"><img class="ts-logo-big" src="' + TS_LOGO_W + '" alt="Tech Source"><div class="lh-bd">' + buddySvg(0.7, 'happy', { mint: true }) + '</div><h2>' + L('يوم الأكونت تحت السيطرة', 'The account day, under control') + '</h2><p>' + L('كل تاسك متسجلة، كل وقت محسوب، وكل حد عارف دوره.', 'Every task logged, every minute counted, everyone knows their part.') + '</p></div>');
+  return _loginHtmlG().replace('<div class="login">', '<div class="login"><div class="login-hero"><img class="ts-logo-big" src="' + TS_LOGO_W + '" alt="Tech Source" width="220" style="max-width:220px;height:auto"><div class="lh-bd">' + buddySvg(0.7, 'happy', { mint: true }) + '</div><h2>' + L('يوم الأكونت تحت السيطرة', 'The account day, under control') + '</h2><p>' + L('كل تاسك متسجلة، كل وقت محسوب، وكل حد عارف دوره.', 'Every task logged, every minute counted, everyone knows their part.') + '</p></div>');
 };
 if (S.ready && me()) render({ fresh: true }); else render({});
